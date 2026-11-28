@@ -153,6 +153,36 @@ Video: Worlds 2025 Singapore solo, underwater side camera that pans sideways (`d
 
 ## Still open
 
+### 43. Upside down, the knee model's toes point goes to the wrong end (2026-11-28)
+
+- **Problem:** `knees17e` learned the water point (off by 7% of the leg upright, 6% upside down), but its toes point works only upright (5% off). Upside down it lands at the upper end, next to the water point (94% of the leg off). Its knee is also worse than `knees17c`'s upright: 48 of 85 test frames agree, against 53, and it wrongly passes a leg on 17 frames, against 8.
+- **Why:** Same saturating loss as #41. Training flips half the crops upside down; on those, the ready-made model's first toes guess is too far from the click to be pulled. The knee shares each crop's loss with 4 more points.
+- **Fix:** Knee from `knees17c`, toes / water points from `knees17e` (`OurKnees(ends_weights=...)`, a second pass on the same crop). Which end is the water now comes from the water point alone (`judge_outline`): right on 49 of 50 upright test legs and 40 of 42 upside down ("water is the lower end": 1 of 42). Pass/fail doesn't depend on which end is which, so upright pass/fail stays exactly `knees17c`'s; the ends fix the %. 3 tests.
+- **Also:** `knees17c` finds knees worse on legs pointing down (it learned mostly legs pointing up). A leg the water point says points down is now turned over for it and its knee turned back (`measure.feet_down`, 2 tests). Test frames turned upside down: 42 -> 48 of 85 agree; upright unchanged at 53. The rest of the gap is the outline model, never trained upside down.
+
+### 42. The pool-shot check skips swimmers: the deck frame and underwater-window shots (2026-11-28)
+
+- **Problem:** The leg height test skipped 4 of 85 labeled test frames as "not a pool shot", and all 4 have a swimmer: two Doha frames filmed through the underwater window (legs out, CLIP 0.67 and 0.45), an underwater view (legs under), and a swimmer on the deck (CLIP 0.00), which Fadi ruled 100% (Nov 28). The video skipped such frames too. So the "81 test frames" left out 4 frames where the model gave no answer.
+- **Why:** The check (#32) was there so that logo and backstage frames would not get two FAILs. But it decides on the whole picture ("is this a pool?"), not on whether a swimmer is in it.
+- **Fix:** `score.frame_legs`: a frame is left unjudged only when it is not a pool shot **and** no leg is found; legs found anywhere are judged (3 tests). The test script now judges all 85 frames and counts "no answer" as a disagreement; the video uses the same rule. Still open: the training-frame picker keeps pool shots only, so the model has no deck or underwater-window training frames.
+
+### 41. The knee model's water point never learned: it sits on the toes (2026-11-28)
+
+- **Problem:** `knees17d` (knee model that also gives the toes and the water point) puts its water point on the toes, about a whole leg from Fadi's water click. That happens even on its own training crops (median 0.95 of the leg off; 0.08 from the toes click). Its toes point is fine (5% off), and it names the right end on 48 of 50 upright test legs. But upright frames got worse: 47 of 81 agree (52 with `knees17c`), and the knee is placed worse (median 8.2% vs 5.9% of the leg).
+- **Why:** The water point used the COCO wrist slots. The ready-made pose model starts the wrist near the toes end of a leg crop. The training loss for a point (OKS, 1 - exp(-e)) gives almost no pull when the guess starts far away (e median 42 for the wrist vs the water click), so it never moved. Each crop's loss is also shared across its marked points, so the two stuck water points cut the knee's share to a third; that is likely why the knee got worse.
+- **Fix:** Water moved to the shoulder slots, which the ready-made model starts near the leg's water end (e under 3 on half the crops; `JOINTS17`, `measure.WATER`, 2 tests changed). Retraining as `knees17e`.
+
+### 40. Leg height still wrong on 35 of 81 test frames: the outline model never saw a leg height or phone frame (2026-11-28)
+
+- **Problem:** Looking at each failing frame: ~16 have the knee right at the waterline, both ways (10 "knee out" legs judged under; 6 shin-only legs given a knee); ~6 are arms or far-away swimmers taken as legs, almost all in phone frames; 10 have the legs together; 5 have a leg missed (unusual poses, or an outline that stops short of the water).
+- **Why:** The outline model learned only from the milestone 2 frames (leg/arm boxes), never from a leg height frame or a phone video. Its water end is off by a median 6% of the leg (short more often than long), and the knee by 7%. Both are as big as the gap being judged. Also, the rule's 5% margin fails 6 of Fadi's own 55 "knee out" test legs (his knee click less than 5% of the leg above his water click).
+- **Fix in progress:**
+  - Outline model retrained, legs only (`seg_m3`), with 109 of Fadi's training frames (29 more held back). Each leg is outlined by SAM from his clicks and cut at his water click (`dataset/height_outlines.py`, 7 tests). Arms and bodies on those frames count as "not a leg".
+  - 80 frames from 10 more phone/handheld club videos added to "M3 leg height - train" for labeling (`height_labels train-add`, `data/raw/phone_train`). None come from the test videos' uploaders.
+  - Knee model that also gives the water point (`m3_knees17d`), so the knee and the water come from one look at the leg.
+  - Legs together: waiting for Assaf's answer.
+- **Result so far (`seg_m3`):** frames agreeing 46 -> 52 of 81, frames with a false pass 15 -> 8 (phone 7 -> 2). Water end error median 5.9% -> 5.0% of the leg. It finds 5 fewer legs (66 -> 61 of 78). Upside down still wrong (1 of 78 legs matched) until the knee model gives the toes / water points.
+
 ### 39. Three legs in the video: the same leg outlined twice (2026-11-28)
 
 - **Problem:** The leg height videos sometimes showed 3 legs. In the 6 video clips, 49 of 756 frames had 3 or more "legs", and in 48 of them two outlines overlap: the same leg outlined twice (the whole leg and its lower part), or a pressed pair plus one of its legs.

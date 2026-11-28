@@ -163,3 +163,69 @@ Same test frames, `knees17c` (raw output `experiments/height/output/eval_knees17
 | Knee out by hand, the model says under: 10 legs with the knee placed at or past the water (a few pixels; Budapest close-ups), 4 with no knee | 10 | the half-knee rule (Assaf), more boundary labels |
 | Legs pressed together: 6 labeled "pressed", 3 labeled as two touching legs that the outline model sees as one | 9 | Assaf's answer on pressed legs |
 | The outline model missed a leg that is out (one bent leg next to a straight one) | 6 | a better outline model |
+
+## Outline model trained on the leg height frames, 2026-11-28
+
+The outline model (`seg_b3`) had only seen the milestone 2 frames (leg/arm boxes), never a leg height
+or phone frame (problems #40). New model `seg_m3`: YOLO11s-seg, legs only, 960 px, 100 rounds. It was
+trained on the milestone 2 leg outlines plus 109 of Fadi's "M3 leg height - train" frames (141 legs;
+29 more frames held back to check it).
+SAM 2 outlined each leg from his clicks and cut it at his water click (`dataset/height_outlines.py`).
+Arms and bodies on those frames count as "not a leg". Knees still from `knees17c`.
+
+Raw output: `experiments/height/output/eval_seg_m3.txt` (upright), `eval_seg_m3_flip.txt` (upside down).
+
+| | New pools | Budapest | Phone | All |
+|---|---|---|---|---|
+| Per frame, legs passing / failing agree | 29/42 (was 28) | 8/17 (7) | 15/22 (11) | **52/81 (64%)** (46) |
+| Frames where the model passes a leg Fadi failed | 3 | 3 | 2 | **8** (15) |
+| Frames where it passes fewer legs than Fadi | 7 | 6 | 5 | 18 (19) |
+| Legs found by the outline model | 34/45 | 16/18 | 11/15 | 61/78 (66) |
+
+Against Fadi's clicks (legs the outline model found):
+
+| | Test, old (`seg_b3`) | Test, `seg_m3` | Train-val, `seg_m3` (29 legs it never saw) |
+|---|---|---|---|
+| Water end error, median share of the leg | 5.9% | **5.0%** | 1.4% |
+| ... more than 10% off | 31% | **20%** | 10% |
+| Knee error, median | 6.8% | 5.9% | 4.1% |
+
+**Reading:** most of the gain is arms and bodies no longer taken as legs (false passes 15 -> 8 frames,
+phone frames 7 -> 2). It finds 5 fewer legs (phone 14 -> 11), so those legs count as FAIL. The water
+end is better but test frames are still off 3x more than train-val frames, so new kinds of frames
+still cost. The 80 phone training frames being labeled are meant for that.
+
+**Upside down** (every test frame and its points turned over, `--flip`): 42/81 frames, outline legs
+matched 1 of 78. Without the toes / water points from the knee model the lower end is taken as the
+water, so every upside-down leg is measured from the wrong end. That's what `knees17d` is for.
+
+## Standing or upside down: which end of the leg is the water, 2026-11-28
+
+Fadi's ruling (Nov 28): a swimmer standing on the deck counts as whole leg out (100%). Her legs
+point down there, so "the water is the lower end of the outline" names the ends the wrong way
+round. Test for this: every test frame and its hand points turned upside down (`--flip`).
+
+1. **Knee model with toes and water points.** `knees17d` (water point in the COCO wrist slots):
+   the water point never learned and sat on the toes (problems #41). `knees17e` (water in the
+   shoulder slots): water point off by 7% of the leg upright, 6% upside down. Its toes point works
+   only upright (#43), and its knee is worse than `knees17c`'s.
+2. **Knee from `knees17c`, water point from `knees17e`** (`OurKnees(ends_weights=...)`). The end
+   nearer the water point is the water: right on 49 of 50 upright test legs and 40 of 42 upside
+   down ("lower end": 1 of 42). Pass/fail doesn't depend on which end is which, so it only fixes the %.
+3. **Legs pointing down are turned over for the knee model** (`measure.feet_down`): `knees17c`
+   finds knees worse on legs pointing down, so it always sees the leg feet up.
+
+All 85 labeled test frames (4 more than before: the pool-shot check no longer skips a frame with a
+leg found, problems #42), outline model `seg_m3`. Raw output: `experiments/height/output/eval85_*.txt`.
+
+| | Upright | Upside down |
+|---|---|---|
+| `knees17c` alone | 53/85 | 42/85 |
+| `knees17e` alone | 48/85 (false passes 17 frames) | 47/85 |
+| knee `knees17c` + water end `knees17e` | 53/85 | 42/85 (% now measured: 48 legs, was 1) |
+| + legs pointing down turned over (**now the default**) | **53/85** (false passes 8) | **48/85** |
+
+Upside down the knee is now about as close as upright (within 10% of the leg: phone 86%, Budapest
+93%, new pools 68%). What still costs upside down is the outline model: on new pools it finds 23 of
+45 legs (36 upright). It was trained without upside-down copies (`flipud 0`); the next retrain
+(with the phone frames) tries `flipud 0.5`.

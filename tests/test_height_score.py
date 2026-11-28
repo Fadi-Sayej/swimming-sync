@@ -104,3 +104,52 @@ def test_no_leg_seen_is_two_fails():
 def test_legs_without_a_score_do_not_count_as_seen():
     legs = with_unseen_legs([LegHeight("no score")])
     assert [leg.status for leg in legs] == ["no score", "fail", "fail"]
+
+
+def _standing_leg():
+    mask = np.zeros((300, 100), bool)
+    mask[20:280, 40:60] = True
+    return mask
+
+
+def test_a_toes_hint_at_the_bottom_names_the_lower_end_toes():
+    # a swimmer standing on the deck: the feet are the lower end, the water point is at her hip
+    toes, water = leg_ends(_standing_leg(), toes_hint=(50, 270))
+    assert toes[1] > 250 and water[1] < 50
+
+
+def test_a_water_hint_at_the_top_names_the_upper_end_water():
+    toes, water = leg_ends(_standing_leg(), water_hint=(52, 30))
+    assert toes[1] > 250 and water[1] < 50
+
+
+def test_hints_that_agree_with_upside_down_keep_the_usual_ends():
+    toes, water = leg_ends(_standing_leg(), toes_hint=(50, 25), water_hint=(50, 275))
+    assert toes[1] < 50 and water[1] > 250
+
+
+def test_no_hints_keep_the_lower_end_as_water():
+    toes, water = leg_ends(_standing_leg())
+    assert toes[1] < 50 and water[1] > 250
+
+
+from swimsync.height.score import frame_legs  # noqa: E402
+
+
+def test_a_pool_shot_with_no_leg_found_is_two_fails():
+    assert [leg.status for leg in frame_legs([], pool_shot=True)] == ["fail", "fail"]
+
+
+def test_no_pool_and_no_leg_found_means_no_swimmer_to_judge():
+    # a logo screen or an empty room: no score, not two fails
+    assert frame_legs([], pool_shot=False) is None
+    assert frame_legs([LegHeight("no score")], pool_shot=False) is None
+
+
+def test_legs_found_off_the_pool_are_judged():
+    # a swimmer on the deck (Fadi, Nov 28: whole leg out), or a pool the pool-shot check misses
+    # (filmed through the underwater window)
+    deck = [LegHeight("pass", 1.0, (0, 300), (0, 150), (0, 0), 0.9)] * 2
+    assert [leg.status for leg in frame_legs(deck, pool_shot=False)] == ["pass", "pass"]
+    one = frame_legs(deck[:1], pool_shot=False, expected=2)
+    assert [leg.status for leg in one] == ["pass", "fail"]

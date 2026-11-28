@@ -9,6 +9,8 @@ together, seen as one). The hand-drawn leg boxes are shown as a guide.
     python -m swimsync.dataset.height_labels add FOLDER   # add frames from images/FOLDER (phone videos)
     python -m swimsync.dataset.height_labels train [N]    # "M3 leg height - train": ~N frames from the
                                                           # training videos, pre-filled by the model
+    python -m swimsync.dataset.height_labels train-add DIR [N]   # add ~N frames per video in DIR
+                                                          # (e.g. data/raw/phone_train) to the train project
 """
 
 import random
@@ -146,16 +148,84 @@ def train_project(n_total=300, per_video_scan=80, min_gap=2.0, min_pool=0.7):
         pick = edge[:: max(len(edge) // (per_video // 2 or 1), 1)][: per_video // 2 or 1]
         pick += rest[:: max(len(rest) // max(per_video - len(pick), 1), 1)][: per_video - len(pick)]
         for _, t, frame, legs in pick:
-            name = f"{Path(s['video']).stem}_{t:07.1f}s.jpg"
-            cv2.imwrite(str(img_dir / name), frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
-            h, w = frame.shape[:2]
-            task = height_task(f"/data/local-files/?d=images/height_train/{name}", [leg.box for leg in legs], w, h)
-            task["predictions"][0]["result"] += prefill_result(legs, w, h)
-            task["predictions"][0]["model_version"] = "outline model + our knees"
-            tasks.append(task)
+            tasks.append(_prefilled_task(img_dir, f"{Path(s['video']).stem}_{t:07.1f}s.jpg", frame, legs))
         print(f"{Path(s['video']).name}: {len(found)} frames with a leg, picked {len(pick)} "
               f"({sum(1 for f in pick if f[0])} near the boundary)", flush=True)
     return tasks, img_dir
+
+
+def _prefilled_task(img_dir, name, frame, legs):
+    """Save the frame into the training images and return its task, pre-filled with the model's legs."""
+    import cv2
+
+    cv2.imwrite(str(img_dir / name), frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    h, w = frame.shape[:2]
+    task = height_task(f"/data/local-files/?d=images/height_train/{name}", [leg.box for leg in legs], w, h)
+    task["predictions"][0]["result"] += prefill_result(legs, w, h)
+    task["predictions"][0]["model_version"] = "outline model + our knees"
+    return task
+
+
+def pick_label_frames(found, per_video, n_no_leg=2):
+    """found: [(t, the model sees a leg, a leg near the boundary)] -> the picked times, in order.
+
+    `n_no_leg` frames where the model sees no leg (it may have missed one), then half of the rest
+    near the knee/water boundary and the rest other frames with a leg; a short kind is filled up
+    from the others.
+    """
+    import numpy as np
+
+    def spread(items, n):
+        if n <= 0 or not items:
+            return []
+        return [items[i] for i in sorted(set(np.linspace(0, len(items) - 1, min(n, len(items))).round().astype(int)))]
+
+    pick = spread([f for f in found if not f[1]], n_no_leg)
+    pick += spread([f for f in found if f[1] and f[2]], (per_video - len(pick)) // 2)
+    pick += spread([f for f in found if f[1] and not f[2]], per_video - len(pick))
+    pick += spread([f for f in found if f not in pick], per_video - len(pick))
+    return sorted(f[0] for f in pick)
+
+
+def add_train_videos(video_dir, per_video=8, step=1.0, n_scan=60, min_gap=2.0, min_pool=0.7):
+    """Tasks for ~per_video frames of each video in `video_dir` (e.g. phone videos), pre-filled.
+
+    A frame every `step` s; pool shots (CLIP >= min_pool) only; the model runs on `n_scan` of them
+    spread over the video, then pick_label_frames chooses.
+    """
+    import cv2
+    import numpy as np
+    from ultralytics import YOLO
+
+    from swimsync.dataset.facing import pick_spread
+    from swimsync.dataset.scene import PoolShotClassifier
+    from swimsync.height.measure import SEG, OurKnees, measure_frame
+    from swimsync.waterline.above_water import pick_device
+
+    dev = pick_device()
+    seg, knees, pool = YOLO(SEG), OurKnees(device=dev), PoolShotClassifier()
+    img_dir = (ROOT / "images" / "height_train").resolve()
+    tasks = []
+    for video in sorted(Path(video_dir).glob("*.mp4")):
+        cap = cv2.VideoCapture(str(video))
+        duration = cap.get(cv2.CAP_PROP_FRAME_COUNT) / max(cap.get(cv2.CAP_PROP_FPS), 1)
+        frames = {}
+        for t in np.arange(0, duration, step):
+            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+            ok, frame = cap.read()
+            if ok and pool.score(frame) >= min_pool:
+                frames[round(float(t), 1)] = frame
+        found, legs_at = [], {}
+        for t in pick_spread(list(frames), n_scan, min_gap):
+            legs = [leg for leg in measure_frame(frames[t], seg, knees, dev) if leg.status in ("pass", "fail")]
+            legs_at[t] = legs
+            found.append((t, bool(legs), any(near_boundary(leg) for leg in legs)))
+        pick = pick_label_frames(found, per_video)
+        for t in pick:
+            tasks.append(_prefilled_task(img_dir, f"{video.stem}_{t:06.1f}s.jpg", frames[t], legs_at[t]))
+        print(f"{video.name}: {len(frames)} pool frames, model sees a leg on {sum(f[1] for f in found)} of "
+              f"{len(found)} checked, picked {len(pick)}", flush=True)
+    return tasks
 
 
 def _test_frames():
@@ -196,6 +266,13 @@ def main():
                                               "use_blob_urls": False})
         api.post(f"/api/projects/{pid}/import", tasks)
         print(f"'{TRAIN_TITLE}': project {pid}, {len(tasks)} frames")
+        return
+    if sys.argv[1:2] == ["train-add"]:
+        pid = titles[TRAIN_TITLE]
+        tasks = add_train_videos(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8)
+        random.Random(0).shuffle(tasks)
+        api.post(f"/api/projects/{pid}/import", tasks)
+        print(f"'{TRAIN_TITLE}': added {len(tasks)} frames from {sys.argv[2]}")
         return
     if sys.argv[1:2] == ["add"]:
         folder = sys.argv[2]

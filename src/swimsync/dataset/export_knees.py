@@ -8,6 +8,7 @@ don't matter here, so mirrored training copies are safe (flip_idx [0]).
     python -m swimsync.dataset.export_knees          # -> data/raw/datasets/m3_knees  (Label Studio running)
     python -m swimsync.dataset.export_knees height   # -> m3_knees17b: the same + "M3 leg height - train"
     python -m swimsync.dataset.export_knees height noleg   # -> m3_knees17c: + "no leg here" crops
+    python -m swimsync.dataset.export_knees height noleg water   # -> m3_knees17e: + toes and water points
 
 "M3 leg height - train" adds legs at the boundary: each "knee out" leg with its knee clicked, and each
 "knee under water" leg as an invisible knee, cropped around the outline model's leg box (as when the
@@ -21,8 +22,13 @@ OUT = Path("data/raw/datasets/m3_knees")
 OUT17 = Path("data/raw/datasets/m3_knees17")
 OUT17B = Path("data/raw/datasets/m3_knees17b")
 OUT17C = Path("data/raw/datasets/m3_knees17c")
+OUT17D = Path("data/raw/datasets/m3_knees17d")  # water in the wrist slots: never learned (problems #41)
+OUT17E = Path("data/raw/datasets/m3_knees17e")
 LEG_BOXES = ("left_leg", "right_leg")
-JOINTS17 = {"hip": (11, 12), "knee": (13, 14), "ankle": (15, 16)}  # COCO slots, both sides
+JOINTS17 = {"hip": (11, 12), "knee": (13, 14), "ankle": (15, 16), "water": (5, 6), "toes": (7, 8)}
+# COCO slots, both sides; "water" (where the leg enters the water) and "toes" use the shoulder and
+# elbow slots, unused for a leg crop. Water is not in the wrist slots: the ready-made model puts the
+# wrist near the toes, too far from the water for the training loss to pull it (problems #41).
 
 
 def leg_crop(box, w, h, pad=0.3):
@@ -135,12 +141,14 @@ def unmatched_boxes(boxes, used, overlap_max=0.5):
     return [b for b in boxes if b not in used and all(overlap(b, u) <= overlap_max for u in used)]
 
 
-def add_height_crops(splits, img_dir, out, find_boxes, no_leg=False):
+def add_height_crops(splits, img_dir, out, find_boxes, no_leg=False, water=False):
     """Add one 17-point-layout crop per usable "M3 leg height" leg to the dataset in `out`.
 
     splits: {split: {image name: Label Studio result}}; find_boxes(img) -> the outline model's leg boxes.
     no_leg: also add a crop with no leg (empty label) for each other outline-model box on a frame
     where every leg is accounted for (arms, bodies, legs under water), so those give no knee.
+    water: also give the toes and water clicks (the leg's two ends) as points, so the model learns
+    which end is which, also for a standing swimmer.
     """
     import cv2
 
@@ -155,8 +163,8 @@ def add_height_crops(splits, img_dir, out, find_boxes, no_leg=False):
             h, w = img.shape[:2]
             boxes = find_boxes(img)
             used = []
-            for i, (toes, knee, water) in enumerate(legs, 1):
-                box = height_leg_box(toes, knee, water, boxes)
+            for i, (toes, knee, wet) in enumerate(legs, 1):
+                box = height_leg_box(toes, knee, wet, boxes)
                 used.append(box)  # the model's box or one around the clicks: either way not a "no leg"
                 box = (max(box[0], 0), max(box[1], 0), min(box[2], w), min(box[3], h))
                 crop = leg_crop(box, w, h)
@@ -164,7 +172,11 @@ def add_height_crops(splits, img_dir, out, find_boxes, no_leg=False):
                     continue
                 stem = f"{Path(name).stem}_height{i}"
                 cv2.imwrite(str(out / "images" / split / f"{stem}.jpg"), img[crop[1]:crop[3], crop[0]:crop[2]])
-                (out / "labels" / split / f"{stem}.txt").write_text(leg_line17({"knee": knee}, box, crop))
+                joints = {"knee": knee}
+                if water:
+                    joints.update({k: p for k, p in (("toes", toes), ("water", wet))
+                                   if crop[0] <= p[0] < crop[2] and crop[1] <= p[1] < crop[3]})
+                (out / "labels" / split / f"{stem}.txt").write_text(leg_line17(joints, box, crop))
                 n_legs += 1
                 n_knees += knee is not None
             if no_leg and negatives_allowed(result):
@@ -220,9 +232,10 @@ def write_dataset(splits, frames_root, out=OUT, points17=False):
     return counts
 
 
-def export_with_height(api, splits, no_leg=False):
+def export_with_height(api, splits, no_leg=False, water=False):
     """m3_knees17b: the M2 keypoint crops (17-point layout) + the "M3 leg height - train" legs;
-    m3_knees17c (no_leg): + a "no leg here" crop for each other outline-model box on those frames."""
+    m3_knees17c (no_leg): + a "no leg here" crop for each other outline-model box on those frames;
+    m3_knees17d (no_leg, water): + the toes and water clicks as points (elbow and wrist slots)."""
     from ultralytics import YOLO
 
     from swimsync.dataset.export_yolo import labeled_frames, split_train_val
@@ -230,7 +243,7 @@ def export_with_height(api, splits, no_leg=False):
     from swimsync.height.measure import SEG, leg_outlines
     from swimsync.waterline.above_water import pick_device
 
-    out = OUT17C if no_leg else OUT17B
+    out = OUT17E if water else OUT17C if no_leg else OUT17B
     for split, (legs, knees) in write_dataset(splits, Path("data/raw/frames/m2"), out, True).items():
         print(f"{out.name} {split} (M2 keypoints): {legs} leg crops, {knees} with a knee")
     lab, _ = labeled_frames(api, TRAIN_TITLE)
@@ -238,7 +251,7 @@ def export_with_height(api, splits, no_leg=False):
     dev, seg = pick_device(), YOLO(SEG)
     counts = add_height_crops({"train": {n: lab[n] for n in train}, "val": {n: lab[n] for n in val}},
                               ROOT / "images" / "height_train", out,
-                              lambda img: [b for b, _ in leg_outlines(img, seg, dev)], no_leg)
+                              lambda img: [b for b, _ in leg_outlines(img, seg, dev)], no_leg, water)
     for split, (legs, knees, none) in counts.items():
         print(f"{out.name} {split} (M3 leg height): {legs} leg crops, {knees} with a knee, {none} with no leg")
     print(f"Saved to {out}")
@@ -262,7 +275,7 @@ def main():
     splits = {"train": {n: data["train"][n] for n in train}, "val": {n: data["train"][n] for n in val},
               "test": data["test"]}
     if sys.argv[1:2] == ["height"]:
-        export_with_height(api, splits, no_leg=sys.argv[2:3] == ["noleg"])
+        export_with_height(api, splits, no_leg="noleg" in sys.argv[2:], water="water" in sys.argv[2:])
         return
     for out, p17 in ((OUT, False), (OUT17, True)):
         for split, (legs, knees) in write_dataset(splits, Path("data/raw/frames/m2"), out, p17).items():

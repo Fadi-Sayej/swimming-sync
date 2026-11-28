@@ -76,3 +76,22 @@ test only. Used only for testing the model, not re-published.
 | `phone/voraAnhHc10.mp4` | [voraAnhHc10](https://youtu.be/voraAnhHc10) | Bianca Hofstatter (Westside), solo tech, 2022 French Open | from the stands, green water |
 | `phone/gG9zbu-2TME.mp4` | [gG9zbu-2TME](https://youtu.be/gG9zbu-2TME) | 2018 NDB Aquacades, solo swim | pool deck, outdoor |
 | `phone/zG_-YIK1p10.mp4` | [zG_-YIK1p10](https://youtu.be/zG_-YIK1p10) | Amy Campbell, solo (Chandelier) | far, across the pool (small swimmer) |
+
+### Phone videos for training (2026-11-28)
+
+10 more club solos filmed from the stands or pool deck, `data/raw/phone_train/`, for the leg height
+training labels ("M3 leg height - train", ~8 frames each). None from the uploaders of the test
+phone videos above (two of those are from the same uploader, kimsingu, whose other videos are left out).
+
+| File | Source | What |
+|------|--------|------|
+| `phone_train/2b6jrYCv5BM.mp4` | [2b6jrYCv5BM](https://youtu.be/2b6jrYCv5BM) | Royal City club, 11-12 solo, Spring Watershow 2019 |
+| `phone_train/2myBw3vqICE.mp4` | [2myBw3vqICE](https://youtu.be/2myBw3vqICE) | UK 12 and under solo, NAGS 2023 (far, across the pool) |
+| `phone_train/Gtf7jPH99f8.mp4` | [Gtf7jPH99f8](https://youtu.be/Gtf7jPH99f8) | NZ Championships 2016, 12 & under solo |
+| `phone_train/Hxl-6i8tr6A.mp4` | [Hxl-6i8tr6A](https://youtu.be/Hxl-6i8tr6A) | Toronto Synchro, 11-12 solo, 2016 |
+| `phone_train/IIzgIJAb8q8.mp4` | [IIzgIJAb8q8](https://youtu.be/IIzgIJAb8q8) | Belgium solo, 2014 (far) |
+| `phone_train/R2WhzpCG0x0.mp4` | [R2WhzpCG0x0](https://youtu.be/R2WhzpCG0x0) | French junior championships 2023, solo free |
+| `phone_train/RoEYqmPtfio.mp4` | [RoEYqmPtfio](https://youtu.be/RoEYqmPtfio) | USA Junior Olympics 2023, 12U solo |
+| `phone_train/eHiJ2q0TMIU.mp4` | [eHiJ2q0TMIU](https://youtu.be/eHiJ2q0TMIU) | Gardens Synchro, 9-10 solo |
+| `phone_train/hn2fO7ODjgI.mp4` | [hn2fO7ODjgI](https://youtu.be/hn2fO7ODjgI) | Intermediate solos 10 & under (graphic overlay) |
+| `phone_train/jDKQ8JIUKgY.mp4` | [jDKQ8JIUKgY](https://youtu.be/jDKQ8JIUKgY) | USA Junior Olympics 2016, solo |

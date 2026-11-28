@@ -230,6 +230,8 @@ For each leg:
 - Only one leg in the picture: it is leg 1; leg 2 = "not out of the water".
 - **Whole leg out of the water** (water at or below her hip, or she is fully in the air): click the
   water point at her **hip** (the top of the thigh). That gives 100%.
+- **Swimmer on the deck** (standing or walking at the poolside): her legs are fully out of the water,
+  so the same: toes (at her feet), knee, water point at her hip, "knee out" = 100% (Fadi, Nov 28).
 - **Toes cut off by the edge of the picture:** click the knee and the water point only (no toes) and
   answer "knee out" (or "knee under water"). Pass/fail still counts; the percentage can't be measured.
 
@@ -242,5 +244,9 @@ test project, but **every frame is pre-filled by the model** (its points and ans
 - Check both answers: the model is weakest at the boundary (knee just above vs just under).
 - "knee under water" with part of the leg showing: keep or click **toes + water** (these teach the
   model what a knee under the surface looks like). Whole leg under: no points.
-- Deck, backstage or logo frames: Skip.
+- Swimmer on the deck: whole leg out, as above (toes, knee, water point at the hip, "knee out").
+- Backstage or logo frames with no swimmer: Skip.
+- **Phone frames (80, added Nov 28, from `data/raw/phone_train`):** if a pre-filled point sits on an
+  arm or a body, delete those points and answer "not out of the water" for that leg, or the arm is
+  learned as a leg. If no leg is out, answer "not out of the water" rather than skipping.
 

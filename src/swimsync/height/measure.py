@@ -4,8 +4,9 @@ import numpy as np
 
 from swimsync.height.score import judge_leg, leg_ends, toes_cut
 
-SEG = "experiments/limbs/output/seg_b3/weights/best.pt"
+SEG = "experiments/limbs/output/seg_m3/weights/best.pt"  # legs only, trained on the leg height frames too (problems #40)
 KNEES = (13, 14)  # COCO left / right knee
+TOES, WATER = (7, 8), (5, 6)  # the knee model's toes / water points (m3_knees17e: elbow / shoulder slots)
 
 
 def inside_leg(point, mask, grow=15):
@@ -74,15 +75,53 @@ def leg_outlines(img, seg_model, device, conf=0.25):
     return sorted(((b, m) for b, m, _ in drop_repeats(legs)), key=lambda bm: bm[0][0] + bm[0][2])
 
 
+def crop_points(kps, x1, y1, hint_conf=0.3):
+    """The knee model's points for one leg crop (17 x [x, y, conf], crop pixels), in image pixels:
+    {"knee": (x, y, conf), "toes": (x, y) or None, "water": (x, y) or None}. Each from the surer of
+    its two side slots; toes / water only when at least `hint_conf` sure (they name the leg's ends)."""
+    def surest(slots):
+        return max((list(kps[i]) for i in slots), key=lambda k: k[2])
+
+    if len(kps) != 17:
+        kx, ky, kc = list(kps[0])
+        return {"knee": (kx + x1, ky + y1, kc), "toes": None, "water": None}
+    kx, ky, kc = surest(KNEES)
+    out = {"knee": (kx + x1, ky + y1, kc)}
+    for name, slots in (("toes", TOES), ("water", WATER)):
+        x, y, c = surest(slots)
+        out[name] = (x + x1, y + y1) if c >= hint_conf else None
+    return out
+
+
+def judge_outline(mask, points):
+    """LegHeight of one leg outline from the knee model's points {"knee": (x, y, conf) or None,
+    "toes" / "water": (x, y) or None}. The water point decides which end of the outline is which
+    (a swimmer standing on the deck has her feet down). The toes point is not used: upside down
+    the model puts it at the upper end too (problems #43)."""
+    knee = points.get("knee")
+    ends = leg_ends(mask, water_hint=points.get("water"))
+    toes, water = ends if ends else (None, None)
+    cut = ends is not None and toes_cut(mask, toes, water)
+    return judge_leg(toes, water, knee[:2] if knee else None, knee[2] if knee else None, toes_cut=cut)
+
+
+def feet_down(mask, water):
+    """Does this leg outline point down (toes end lower than the water end), going by the knee
+    model's water point? False without an outline or a water point."""
+    ends = None if mask is None or water is None else leg_ends(mask, water_hint=water)
+    return ends is not None and ends[0][1] > ends[1][1]
+
+
 def measure_frame(img, seg_model, knee_finder, device, conf=0.25):
     """LegHeight per leg the outline model finds, left to right (with its box and outline)."""
     legs = leg_outlines(img, seg_model, device, conf)
+    if not legs:
+        return []
+    points = (knee_finder.points(img, legs) if hasattr(knee_finder, "points")
+              else [{"knee": k} for k in knee_finder.knees(img, legs)])
     out = []
-    for (box, mask), knee in zip(legs, knee_finder.knees(img, legs) if legs else []):
-        ends = leg_ends(mask)
-        toes, water = ends if ends else (None, None)
-        cut = ends is not None and toes_cut(mask, toes, water)
-        leg = judge_leg(toes, water, knee[:2] if knee else None, knee[2] if knee else None, toes_cut=cut)
+    for (box, mask), p in zip(legs, points):
+        leg = judge_outline(mask, p)
         leg.box, leg.mask = box, mask
         out.append(leg)
     return out
@@ -90,29 +129,61 @@ def measure_frame(img, seg_model, knee_finder, device, conf=0.25):
 
 class OurKnees:
     """Knees from our knee model, one crop per leg box (plan Task 8). knees17c: the M2 knee crops +
-    Fadi's "M3 leg height - train" legs + "no leg here" crops (arms, bodies); experiments/height/results.md."""
+    Fadi's "M3 leg height - train" legs + "no leg here" crops (arms, bodies); experiments/height/results.md.
 
-    def __init__(self, weights="experiments/limbs/output/knees17c/weights/best.pt", device=None, conf_min=0.5):
+    The toes / water points come from a second model (`ends_weights`, knees17e: the same crops + Fadi's
+    toes and water clicks). Training those points with the knee made the knee worse (problems #41, #43),
+    and pass/fail needs only the knee. ends_weights=None: the knee model gives every point.
+    weights / ends_weights: a weights path, or a loaded model.
+    """
+
+    def __init__(self, weights="experiments/limbs/output/knees17c/weights/best.pt", device=None, conf_min=0.5,
+                 hint_conf=0.3, ends_weights="experiments/limbs/output/knees17e/weights/best.pt"):
         from ultralytics import YOLO
 
-        self.model, self.device, self.conf_min = YOLO(weights), device, conf_min
+        def load(w):
+            return w if hasattr(w, "predict") else YOLO(w)
 
-    def knees(self, img, legs):
+        self.model, self.device = load(weights), device
+        self.ends_model = None if ends_weights is None else load(ends_weights)
+        self.conf_min, self.hint_conf = conf_min, hint_conf
+
+    def _crop_points(self, model, crop, x1, y1):
+        r = model.predict(crop, imgsz=320, conf=0.1, verbose=False, device=self.device)[0]
+        if r.keypoints is None or len(r.boxes) == 0:
+            return {"knee": None, "toes": None, "water": None}
+        return crop_points(r.keypoints.data[int(r.boxes.conf.argmax())].tolist(), x1, y1, self.hint_conf)
+
+    def points(self, img, legs):
+        """Per leg: crop_points, the knee kept only when sure (conf_min) and on this leg."""
         from swimsync.dataset.export_knees import leg_crop
 
         h, w = img.shape[:2]
         out = []
         for box, mask in legs:
             x1, y1, x2, y2 = leg_crop(box, w, h)
-            r = self.model.predict(img[y1:y2, x1:x2], imgsz=320, conf=0.1, verbose=False, device=self.device)[0]
-            if r.keypoints is None or len(r.boxes) == 0:
-                out.append(None)
+            crop = img[y1:y2, x1:x2]
+            ends = None if self.ends_model is None else self._crop_points(self.ends_model, crop, x1, y1)
+            if ends is not None and feet_down(mask, ends["water"]):
+                # she is standing (feet down): the knee model, better on legs pointing up, sees the
+                # crop upside down and its knee is turned back (problems #43)
+                p = self._crop_points(self.model, np.ascontiguousarray(crop[::-1]), x1, 0)
+                if p["knee"] is not None:
+                    p["knee"] = (p["knee"][0], y2 - p["knee"][1], p["knee"][2])
+            else:
+                p = self._crop_points(self.model, crop, x1, y1)
+            if ends is not None:
+                p["toes"], p["water"] = ends["toes"], ends["water"]
+            knee = p["knee"]
+            if knee is None:
+                out.append(p)
                 continue
-            kps = r.keypoints.data[int(r.boxes.conf.argmax())]
-            kx, ky, kc = (max((kps[i].tolist() for i in KNEES), key=lambda k: k[2]) if len(kps) == 17
-                          else kps[0].tolist())
-            knee = (kx + x1, ky + y1, kc)
             # the crop may show the other leg too: keep the knee only if it is on this leg
             grow = max(15, round(0.05 * max(box[2] - box[0], box[3] - box[1])))  # 5% of the leg, at least 15 px
-            out.append(knee if kc >= self.conf_min and (mask is None or inside_leg(knee, mask, grow)) else None)
+            if not (knee[2] >= self.conf_min and (mask is None or inside_leg(knee, mask, grow))):
+                p["knee"] = None
+            out.append(p)
         return out
+
+    def knees(self, img, legs):
+        return [p["knee"] for p in self.points(img, legs)]

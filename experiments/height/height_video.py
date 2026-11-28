@@ -18,9 +18,9 @@ from meeting_nov24 import clip_starts, text  # noqa: E402
 
 from swimsync.height.measure import SEG, OurKnees, PoseKnees, measure_frame  # noqa: E402
 from swimsync.dataset.scene import PoolShotClassifier  # noqa: E402
-from swimsync.height.score import with_unseen_legs  # noqa: E402
+from swimsync.height.score import frame_legs  # noqa: E402
 
-MIN_POOL = 0.7  # CLIP "pool shot" probability; below it the frame isn't measured (deck, backstage, logo)
+MIN_POOL = 0.7  # CLIP "pool shot" probability; below it, a frame with no leg found has no swimmer to judge
 from swimsync.waterline.above_water import pick_device  # noqa: E402
 
 OUT = Path("experiments/height/output")
@@ -98,10 +98,9 @@ def run_clip(path, start, seconds, seg, knees, dev, name, combined=None, pool=No
         ok, img = cap.read()
         if not ok:
             break
-        if pool is not None and pool.score(img) < MIN_POOL:
-            legs = []  # not a pool shot: nothing measured, no FAILs
-        else:
-            legs = with_unseen_legs(measure_frame(img, seg, knees, dev))
+        pool_shot = pool is None or pool.score(img) >= MIN_POOL
+        # None: not a pool shot and no leg found (a logo, an empty room): nothing measured, no FAILs
+        legs = frame_legs(measure_frame(img, seg, knees, dev), pool_shot) or []
         results.append(legs)
         frame = draw(img, legs, title)
         if writer is None:

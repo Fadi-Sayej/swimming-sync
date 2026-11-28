@@ -21,11 +21,13 @@ class LegHeight:
     mask: object = None
 
 
-def leg_ends(mask, min_pixels=200, end_share=0.05):
+def leg_ends(mask, toes_hint=None, water_hint=None, min_pixels=200, end_share=0.05):
     """(toes, water) of a leg outline, in pixels, or None if the outline is too small.
 
     The two ends along the outline's main direction, each the mean of its last `end_share` of
-    pixels; the water is the end lower in the image (her feet point up).
+    pixels. Which end is which: the knee model's toes / water points (hints) when given, so a
+    swimmer standing on the deck (feet down) is measured right; without hints the water is the
+    end lower in the image (her feet point up).
     """
     ys, xs = np.nonzero(mask)
     if len(xs) < min_pixels:
@@ -36,7 +38,13 @@ def leg_ends(mask, min_pixels=200, end_share=0.05):
     proj = (pts - centre) @ vecs[:, -1]
     lo, hi = np.quantile(proj, [end_share, 1 - end_share])
     a, b = pts[proj <= lo].mean(axis=0), pts[proj >= hi].mean(axis=0)
-    toes, water = (a, b) if a[1] < b[1] else (b, a)
+    hints = [(np.asarray(h, float), want) for h, want in ((toes_hint, 0), (water_hint, 1)) if h is not None]
+    if hints:
+        # a is the toes when that puts each hint nearer its own end
+        cost = sum(np.linalg.norm(h - (a, b)[want]) - np.linalg.norm(h - (b, a)[want]) for h, want in hints)
+        toes, water = (a, b) if cost <= 0 else (b, a)
+    else:
+        toes, water = (a, b) if a[1] < b[1] else (b, a)
     return tuple(toes), tuple(water)
 
 
@@ -89,3 +97,15 @@ def with_unseen_legs(legs, expected=2):
     """
     seen = sum(1 for leg in legs if leg.status in ("pass", "fail"))
     return list(legs) + [LegHeight("fail") for _ in range(max(expected - seen, 0))]
+
+
+def frame_legs(legs, pool_shot, expected=2):
+    """Her legs on one frame (with_unseen_legs), or None when there is no swimmer to judge: the
+    frame is not a pool shot (CLIP) and no leg was found (a logo screen, an empty room).
+
+    Legs found off the pool are judged: a swimmer on the deck (Fadi, Nov 28: whole leg out), or a
+    pool the pool-shot check misses (filmed through the underwater window).
+    """
+    if not pool_shot and not any(leg.status in ("pass", "fail") for leg in legs):
+        return None
+    return with_unseen_legs(legs, expected)

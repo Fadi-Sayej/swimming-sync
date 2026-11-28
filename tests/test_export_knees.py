@@ -108,3 +108,24 @@ def test_no_leg_crops_skip_a_model_box_over_a_clicked_leg(tmp_path):
     counts = add_height_crops({"train": {"v_00001.0s.jpg": r}}, tmp_path, tmp_path / "out",
                               lambda img: [short_box, arm], no_leg=True)
     assert counts["train"] == (1, 1, 1)   # one leg crop with its knee, one "no leg" crop (the arm)
+
+
+def test_height_crops_can_carry_the_toes_and_water_clicks(tmp_path):
+    import cv2
+    import numpy as np
+
+    from swimsync.dataset.export_knees import add_height_crops
+
+    cv2.imwrite(str(tmp_path / "v_00001.0s.jpg"), np.zeros((500, 1000, 3), np.uint8))
+    for d in ("images/train", "labels/train"):
+        (tmp_path / "out" / d).mkdir(parents=True)
+    r = [_pt("1 toes", 100, 50), _pt("1 knee", 120, 150), _pt("1 water", 140, 250), _ans("leg1", "knee out"),
+         _ans("leg2", "not out of the water")]
+    add_height_crops({"train": {"v_00001.0s.jpg": r}}, tmp_path, tmp_path / "out", lambda img: [], water=True)
+    kp = [float(x) for x in (tmp_path / "out/labels/train/v_00001.0s_height1.txt").read_text().split()[5:]]
+    water, knee, toes = kp[5 * 3:5 * 3 + 3], kp[13 * 3:13 * 3 + 3], kp[7 * 3:7 * 3 + 3]
+    # water: both shoulder slots (the ready-made model starts them near the leg's water end), visible
+    assert water == kp[6 * 3:6 * 3 + 3] and water[2] == 2.0
+    assert kp[9 * 3 + 2] == kp[10 * 3 + 2] == 0                 # wrist slots unused
+    assert toes == kp[8 * 3:8 * 3 + 3] and toes[2] == 2.0       # toes: both elbow slots, visible
+    assert toes[1] < knee[1] < water[1]                         # toes up, water down in this crop

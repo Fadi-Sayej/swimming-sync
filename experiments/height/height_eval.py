@@ -4,7 +4,11 @@ A labeled leg (toes clicked) matches the predicted leg whose toes point is neare
 25% of the labeled toes -> water length; otherwise the outline model didn't find it. Hand truth:
 status from the label, and when "knee out" the score from the clicks with the same formula.
 
-Usage: python experiments/height/height_eval.py [--knees pose|ours] [--weights PATH]   (Label Studio running)
+--flip turns every frame (and the hand points) upside down: the legs then point down like a swimmer
+standing on the deck, so the results show whether the measurement still finds which end is the toes.
+
+Usage: python experiments/height/height_eval.py [--knees pose|ours] [--weights PATH] [--seg PATH] [--flip]
+       (Label Studio running)
 """
 import argparse
 from collections import Counter, defaultdict
@@ -19,9 +23,9 @@ from swimsync.dataset.facing import _api
 from swimsync.dataset.height_labels import TITLE, parse_height
 from swimsync.height.measure import SEG, PoseKnees, measure_frame
 from swimsync.dataset.scene import PoolShotClassifier
-from swimsync.height.score import height_score, with_unseen_legs
+from swimsync.height.score import frame_legs, height_score
 
-MIN_POOL = 0.7  # CLIP "pool shot" probability; below it the frame is skipped (deck, backstage, logo)
+MIN_POOL = 0.7  # CLIP "pool shot" probability; below it, a frame with no leg found has no swimmer to judge
 from swimsync.waterline.above_water import pick_device
 
 FOLDERS = ("test", "phone")
@@ -37,6 +41,12 @@ def group(name):
 
 def dist(a, b):
     return float(np.hypot(a[0] - b[0], a[1] - b[1]))
+
+
+def flip_points(hand, h):
+    """Hand legs with every point turned upside down in a picture `h` pixels high."""
+    return {i: {k: (v if k == "status" or v is None else (v[0], h - 1 - v[1])) for k, v in leg.items()}
+            for i, leg in hand.items()}
 
 
 def knee_finder(kind, dev, weights=None):
@@ -58,12 +68,14 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--knees", choices=("pose", "ours"), default="pose")
     p.add_argument("--weights", help="our knee model's weights (default: OurKnees' own)")
+    p.add_argument("--seg", default=SEG, help="outline model weights (default: measure.SEG)")
+    p.add_argument("--flip", action="store_true", help="turn frames and hand points upside down")
     a = p.parse_args()
     dev = pick_device()
     api = _api()
     assert TITLE in project_titles(api), f"no project '{TITLE}'"
     lab, n_tasks = labeled_frames(api, TITLE)
-    seg, knees, pool = YOLO(SEG), knee_finder(a.knees, dev, a.weights), PoolShotClassifier()
+    seg, knees, pool = YOLO(a.seg), knee_finder(a.knees, dev, a.weights), PoolShotClassifier()
     n = defaultdict(Counter)
     diffs, point_err = defaultdict(list), defaultdict(lambda: defaultdict(list))
     for name, result in sorted(lab.items()):
@@ -75,16 +87,25 @@ def main():
         n[g]["frames"] += 1
         n[g]["pressed together"] += hand[2]["status"] == "pressed to leg 1"
         img = cv2.imread(str(path))
-        if pool.score(img) < MIN_POOL:
-            n[g]["not a pool shot (skipped)"] += 1
-            continue
+        pool_shot = pool.score(img) >= MIN_POOL  # on the frame as filmed, also with --flip
+        n[g]["not a pool shot"] += not pool_shot
+        if a.flip:
+            img = cv2.flip(img, 0)
+            hand = flip_points(hand, img.shape[0])
         pred = [leg for leg in measure_frame(img, seg, knees, dev) if leg.toes is not None]
         # per frame: her legs judged by hand (a leg not out of the water is a FAIL too, Nov 25)
         statuses = [l["status"] for l in hand.values() if l["status"] in ("knee out", "knee under water", "not out of the water")]
-        model = with_unseen_legs(pred, expected=len(statuses))
+        model = frame_legs(pred, pool_shot, expected=len(statuses))
         hand_pass = sum(st == "knee out" for st in statuses)
-        model_pass = sum(q.status == "pass" for q in model)
         n[g]["frames judged"] += 1
+        if model is None:  # not a pool shot and no leg found: the model gives no answer
+            n[g]["no swimmer found"] += 1
+            agree = not statuses
+            n[g]["pass/fail counts agree"] += agree
+            if not agree:
+                n[g]["other"] += 1
+            continue
+        model_pass = sum(q.status == "pass" for q in model)
         agree = hand_pass == model_pass and len(statuses) - hand_pass == sum(q.status == "fail" for q in model)
         n[g]["pass/fail counts agree"] += agree
         if not agree:
@@ -121,15 +142,17 @@ def main():
                 hs = height_score(leg["toes"], leg["knee"], leg["water"])
                 if hs is not None:
                     diffs[g].append(abs(best.score - hs) * 100)
-    print(f"'{TITLE}': {len(lab)} of {n_tasks} frames labeled; knees from: {a.knees}")
+    print(f"'{TITLE}': {len(lab)} of {n_tasks} frames labeled; knees from: {a.knees}; outlines: {a.seg}"
+          + ("; frames upside down" if a.flip else ""))
     for g, c in n.items():
-        print(f"\n{g}: {c['frames']} frames ({c['not a pool shot (skipped)']} not a pool shot, skipped), "
+        print(f"\n{g}: {c['frames']} frames ({c['not a pool shot']} not a pool shot by CLIP, judged too; "
+              f"no swimmer found on {c['no swimmer found']}), "
               f"{c['legs out']} legs out of the water "
               f"(pressed together on {c['pressed together']} frames)")
         print(f"  per frame, number of legs passing / failing agrees on {c['pass/fail counts agree']} of "
               f"{c['frames judged']} frames ({100 * c['pass/fail counts agree'] / max(c['frames judged'], 1):.0f}%); "
               f"the others: model passes more legs {c['model passes more legs']}, fewer "
-              f"{c['model passes fewer legs']}, same passes but a leg missing or extra {c['other']}")
+              f"{c['model passes fewer legs']}, same passes but a leg missing or extra / no answer {c['other']}")
         print(f"  outline model found {c['leg found']} of {c['legs out']} legs")
         print(f"  no knee found on {c['no knee found']} (knee out by hand on {c['no knee found, knee out by hand']})")
         print(f"  knee out / under agrees on {c['out/under agree']} of {c['judged']} "

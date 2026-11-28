@@ -66,3 +66,22 @@ def test_near_boundary_when_the_knee_is_close_to_the_water():
 def test_near_boundary_when_the_leg_fails():
     assert near_boundary(LegHeight("fail", toes=(0, 0), water=(0, 100)))
     assert not near_boundary(LegHeight("no score"))
+
+
+from swimsync.dataset.height_labels import pick_label_frames  # noqa: E402
+
+
+def test_pick_label_frames_mixes_no_leg_boundary_and_other_leg_frames():
+    # (time, model sees a leg, a leg near the knee/water boundary)
+    found = [(t, False, False) for t in range(0, 10)] + [(t, True, True) for t in range(10, 15)] + \
+            [(t, True, False) for t in range(15, 20)]
+    picked = pick_label_frames(found, per_video=8, n_no_leg=2)
+    assert len(picked) == 8 and picked == sorted(picked)
+    assert sum(t < 10 for t in picked) == 2                 # frames where the model sees no leg
+    assert sum(10 <= t < 15 for t in picked) == 3           # half of the rest near the boundary
+    assert sum(t >= 15 for t in picked) == 3
+
+
+def test_pick_label_frames_fills_up_when_a_kind_is_short():
+    found = [(t, True, False) for t in range(10)]           # no boundary frames, no empty frames
+    assert len(pick_label_frames(found, per_video=8, n_no_leg=2)) == 8

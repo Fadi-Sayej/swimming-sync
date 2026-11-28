@@ -22,6 +22,7 @@ Per leg, per frame:
 - **Knee out of the water:** the share of the whole leg (toes to hip) that is out of the water.
   Toes-to-knee counts as half the leg, so: water at the knee = 50%, water halfway up the thigh =
   75%, water at the hip (whole leg out) = 100%.
+- **Swimmer on the deck** (standing or walking at the poolside): whole leg out = 100% (Fadi, Nov 28).
 
 How it is computed (the hip is usually hidden, so the thigh is taken as long as toes-to-knee):
 
