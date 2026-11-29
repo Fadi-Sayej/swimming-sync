@@ -153,12 +153,19 @@ Video: Worlds 2025 Singapore solo, underwater side camera that pans sideways (`d
 
 ## Still open
 
+### 47. A shin with its knee under water gets a knee from the knee model (2026-11-29)
+
+- **Problem:** On shins sticking out with the knee under water, the knee model puts a knee mid-shin or at the water, sure enough to pass the leg (vora 82, thean 43, thean 162 in #46). On its check crops (never trained on), 15 of 35 such shins got a knee at the 0.5 cut-off.
+- **Why:** Not missing examples (148 of 473 training legs are shin only). YOLO's "is this point visible" loss is averaged over all 17 point slots; the knee fills 2 (the other 15 are always empty and easy), and that loss weighs 1 against 12 for placing the points. So the model barely learned "no knee here".
+- **Fix:** `knees17h`, same data and recipe with that loss weighted 8 (`kobj=8`), now the default, with the cut-off at 0.6 (its best on the check crops). Check crops: shins given a knee 15 -> 4 of 35, right 89 -> 98 of 114. Test frames: 53 -> 52 upright, 49 -> 50 upside down, false-pass frames 17 -> 14 (both). Fixed doha 123, budapest 145; thean 43 also fixed with `seg_m4`.
+- **Still open:** the knee right at the waterline, both ways (5 knee-out legs now judged under, 1 shin passed). A separate yes/no "knee out" model did worse (68% on the check crops). The knee model runs at 320 px but was trained at 384; checked, no difference.
+
 ### 46. Retrained outline model finds more legs but passes more non-legs (2026-11-29)
 
 - **Problem:** Trained again with the 68 phone frames, the outline model finds more legs (upright 64 -> 68 of 83, upside down 49 -> 56; with upside-down copies 67), but fewer test frames agree: 53 -> 47 upright (`seg_m4`), 45 with upside-down copies (`seg_m4f`). False-pass frames 8 -> 14 and 20.
 - **Why (each changed frame looked at):** it outlines non-legs and the knee model passes them: arms, a hip, a foot split off as a 3rd leg, and with upside-down copies also a black stripe on the pool wall, a leg seen under the water and small specks (9 frames where both knees are under). It also now finds shins out with the knee under, where the knee model puts a knee mid-shin (3 frames). 4 more are knees just above the water that flip with a few pixels of box. Not a lack of "no leg" frames: 232 of 527 training frames have none.
 - **Fix:** Not adopted: `seg_m3` stays the default. Without upside-down copies the change (6 fixed, 10 broken) is about as big as two trainings differ.
-- **Still to do:** the knee model must give no knee on a shin with its knee under (#40); then the extra legs found stop being false passes.
+- **Still to do:** the knee model must give no knee on a shin with its knee under: done in #47.
 
 ### 45. Sharply bent legs: the knee-out rule says FAIL with the knee clearly out (2026-11-29)
 

@@ -128,8 +128,10 @@ def measure_frame(img, seg_model, knee_finder, device, conf=0.25):
 
 
 class OurKnees:
-    """Knees from our knee model, one crop per leg box (plan Task 8). knees17c: the M2 knee crops +
-    Fadi's "M3 leg height - train" legs + "no leg here" crops (arms, bodies); experiments/height/results.md.
+    """Knees from our knee model, one crop per leg box (plan Task 8). knees17h: the M2 knee crops +
+    Fadi's "M3 leg height - train" legs + "no leg here" crops (arms, bodies), trained with the
+    "is the knee visible" loss weighted up (kobj 8), so a shin whose knee is under water gets no
+    knee (problems #47); experiments/height/results.md. conf_min 0.6: best on its check crops.
 
     The toes / water points come from a second model (`ends_weights`, knees17g: the same crops + Fadi's
     toes and water clicks). Training those points with the knee made the knee worse (problems #41, #43),
@@ -137,7 +139,7 @@ class OurKnees:
     weights / ends_weights: a weights path, or a loaded model.
     """
 
-    def __init__(self, weights="experiments/limbs/output/knees17c/weights/best.pt", device=None, conf_min=0.5,
+    def __init__(self, weights="experiments/limbs/output/knees17h/weights/best.pt", device=None, conf_min=0.6,
                  hint_conf=0.3, ends_weights="experiments/limbs/output/knees17g/weights/best.pt"):
         from ultralytics import YOLO
 

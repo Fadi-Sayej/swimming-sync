@@ -276,3 +276,42 @@ they also take more things that aren't legs for legs, and those get passed. Fram
 The upside-down copies teach "a leg-shaped thing pointing any way is a leg", so it accepts more
 non-legs. Without them the changes are about as many as two trainings differ (16 of 85 frames
 flip). `seg_m3` stays.
+
+## A shin with its knee under water gets no knee, 2026-11-29
+
+The knee model put a knee on shins whose knee is under water. On its check crops (never trained
+on), 15 of 35 such shins got a knee at the 0.5 cut-off (median sureness 0.45, real knees 0.83).
+The cause is in training: "is this point visible" is averaged over all 17 point slots, the knee
+fills 2 of them (the other 15 are always empty and easy), and it weighs 1 against 12 for placing
+the points. `knees17h`: same data and recipe as `knees17f`, with that weight at 8 (`kobj=8`).
+
+Check crops (114: 67 knee visible, 35 shin only, 12 not a leg), knee kept / right:
+
+| Knee model | Cut-off | Visible kept | Shin given a knee | Right |
+|---|---|---|---|---|
+| `knees17c` (before) | 0.5 | 65/67 | 15/35 | 89 |
+| `knees17c` | 0.7 (its best) | 59/67 | 5/35 | 94 |
+| `knees17f` (new data, weight 1) | 0.5 | 62/67 | 9/35 | 93 |
+| `knees17h` (weight 8) | 0.5 | 62/67 | 6/35 | 96 |
+| `knees17h` (**now the default**) | **0.6** (its best) | 61/67 | **4/35** | **98** |
+
+The 85 test frames (toes/water model `knees17g`, frames agreeing / frames with a false pass):
+
+| Setup | Upright | Upside down |
+|---|---|---|
+| `knees17c` 0.5, outline `seg_m3` (before) | 53 (8) | 49 (9) |
+| `knees17c` 0.7, `seg_m3` | 49 (4) | 42 (7) |
+| `knees17h` 0.5, `seg_m3` | 50 (10) | 49 (9) |
+| `knees17h` 0.6, `seg_m3` (**now the default**) | **52 (7)** | **50 (7)** |
+| `knees17h` 0.6, `seg_m4` | 50 (13) | 54 (10) |
+| knee averaged from `knees17c` and `knees17h`, `seg_m3` | 53 (9) | 50 (10) |
+
+Against the old default, 11 test frames change (5 fixed, 6 broken). Fixed: two frames with a
+shin up and the knee under (doha 123, budapest 145) and three with a knee now found. Broken: 5
+knee-out legs with the knee just above the water now judged under, 1 shin with the knee at the
+water. What's left is mostly the knee right at the waterline, both ways: the rule compares the
+knee point with the outline's water end, each off by about 5% of the leg.
+
+Also tried: a separate yes/no model "is the knee out" on the same crops (`yolo11s-cls`): 68% right
+on the check crops, below the knee model's 86%. Running the knee model at its training size
+(384 px, not 320): no closer knee (median 5.4% vs 4.9% of the leg box), so left at 320.
