@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from swimsync.height.measure import pick_knee
 
@@ -107,6 +108,26 @@ def test_the_ends_follow_the_water_point_not_the_toes_point():
     mask[20:280, 40:60] = True                             # standing: hip at the top, feet at the bottom
     leg = judge_outline(mask, {"knee": (50, 150, 0.9), "toes": (50, 20), "water": (50, 40)})
     assert leg.toes[1] > 250 and leg.water[1] < 50
+
+
+def _upright_leg():
+    mask = np.zeros((400, 100), bool)
+    mask[20:280, 40:60] = True                             # toes at the top, water end at about y 273
+    return mask
+
+
+def test_the_water_end_is_the_average_of_the_outline_end_and_the_water_point():
+    # the outline and the toes/water model each place the water about 6% of the leg off, and
+    # their average is closer (problems #50)
+    end = judge_outline(_upright_leg(), {"knee": None, "water": None}).water
+    leg = judge_outline(_upright_leg(), {"knee": None, "water": (50, 300)})
+    assert leg.water[1] == pytest.approx((end[1] + 300) / 2)
+
+
+def test_a_water_point_far_from_the_outline_end_is_not_averaged_in():
+    end = judge_outline(_upright_leg(), {"knee": None, "water": None}).water
+    leg = judge_outline(_upright_leg(), {"knee": None, "water": (50, 190)})   # a third of the leg up
+    assert leg.water == pytest.approx(end)
 
 
 class _Boxes:

@@ -330,3 +330,21 @@ foot: the thigh is only about 2/3 of it. A leg out to the hip scored about 80-85
 
 The gap grows because the thigh's 50 points now span a shorter length, so the same knee or
 water error counts 1.5 times more.
+
+## Where the leg enters the water: two estimates averaged, 2026-11-29
+
+The outline's end and the toes/water model's water point each place the water about 6% of the
+leg from Fadi's click (median 6.0% and 5.7% on the upright test legs). Now the water end is their
+average, when the point is within 1/4 of the leg of the outline's end (problems #50).
+
+| 85 test frames | Before | Averaged |
+|---|---|---|
+| Frames agreeing, upright | 52 (false passes 7) | **54** (6) |
+| Frames agreeing, upside down | 50 (7) | **51** (7) |
+| Water within 10% of the leg, upright | 74% | **78%** |
+| Water within 10% of the leg, upside down | 61% | **67%** |
+| Knee-out legs passed (of those found), upright | 49/64 | 50/64 |
+
+Also looked at: the 19 knee-out test legs the model "misses". 4 are found but miss the test's
+match by a few pixels, 4 are outlines that stop short of the water, 11 are not found (legs against
+an advertising board 5, tangled or flat 3, far swimmer 2, deck 1).

@@ -7,6 +7,7 @@ from swimsync.height.score import judge_leg, leg_ends, toes_cut
 SEG = "experiments/limbs/output/seg_m3/weights/best.pt"  # legs only, trained on the leg height frames too (problems #40)
 KNEES = (13, 14)  # COCO left / right knee
 TOES, WATER = (7, 8), (5, 6)  # the knee model's toes / water points (m3_knees17e: elbow / shoulder slots)
+WATER_NEAR = 0.25  # the water point is averaged in when within this share of the leg of the outline's end
 
 
 def inside_leg(point, mask, grow=15):
@@ -96,12 +97,19 @@ def crop_points(kps, x1, y1, hint_conf=0.3):
 def judge_outline(mask, points):
     """LegHeight of one leg outline from the knee model's points {"knee": (x, y, conf) or None,
     "toes" / "water": (x, y) or None}. The water point decides which end of the outline is which
-    (a swimmer standing on the deck has her feet down). The toes point is not used: upside down
-    the model puts it at the upper end too (problems #43)."""
-    knee = points.get("knee")
-    ends = leg_ends(mask, water_hint=points.get("water"))
+    (a swimmer standing on the deck has her feet down), and where the leg enters the water is the
+    average of the outline's end and the water point. The toes point is not used: upside down the
+    model puts it at the upper end too (problems #43)."""
+    knee, hint = points.get("knee"), points.get("water")
+    ends = leg_ends(mask, water_hint=hint)
     toes, water = ends if ends else (None, None)
     cut = ends is not None and toes_cut(mask, toes, water)
+    if ends is not None and hint is not None:
+        # the outline's end and the water point are each about 6% of the leg off; their average is
+        # closer (problems #50). A point far from the outline's end is likely wrong: not used.
+        leg = np.hypot(water[0] - toes[0], water[1] - toes[1])
+        if np.hypot(hint[0] - water[0], hint[1] - water[1]) <= WATER_NEAR * leg:
+            water = ((water[0] + hint[0]) / 2, (water[1] + hint[1]) / 2)
     return judge_leg(toes, water, knee[:2] if knee else None, knee[2] if knee else None, toes_cut=cut)
 
 

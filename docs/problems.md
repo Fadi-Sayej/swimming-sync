@@ -153,6 +153,16 @@ Video: Worlds 2025 Singapore solo, underwater side camera that pans sideways (`d
 
 ## Still open
 
+### 50. About 1 in 5 knee-out test legs "not found"; the water end is off by about 6% of the leg (2026-11-29)
+
+- **Problem:** Of the 82 test legs Fadi marked "knee out", the test finds 64. Each missed leg counts as a FAIL.
+- **Why (each of the 19 looked at):**
+  - 4 are found, but miss the test's match by a few pixels: close-ups with the toes off the picture, where the match uses 1/4 of 2 x knee-to-water (small when the knee is near the water), and a sharply bent leg. The test's match, not the model.
+  - 4 are outlines that stop short of the water (close-ups where splash hides the leg's base, bent legs).
+  - 11 are not found, or only a small piece: legs against an advertising board (5), tangled or flat legs (3), a far swimmer (2), the deck (1). Needs training frames of these kinds.
+- **Fix (code only):** where the leg enters the water is now the average of the outline's end and the toes/water model's water point, when the point is within 1/4 of the leg of the outline's end (`measure.judge_outline`, `WATER_NEAR`, 2 tests). The two are about equally good alone (median 6.0% and 5.7% of the leg off) and the average is closer. Test frames: water within 10% of the leg 74% -> 78% upright, 61% -> 67% upside down; frames agreeing 52 -> 54 upright, 50 -> 51 upside down; false-pass frames 7 -> 6 upright. "Use the point only when the outline stops short" was tried too: it changes 2-4 legs.
+- **Still open:** the 11 legs not found; the test's match for close-ups.
+
 ### 49. A leg out to the hip scores about 80%, not 100% (2026-11-29)
 
 - **Problem:** voraAnhHc10, 40.7 s: one leg out of the water up to the hip, scored 72%. A ready-made pose model puts the hip at the water point.
