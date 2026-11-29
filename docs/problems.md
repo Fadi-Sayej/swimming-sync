@@ -153,6 +153,19 @@ Video: Worlds 2025 Singapore solo, underwater side camera that pans sideways (`d
 
 ## Still open
 
+### 49. A leg out to the hip scores about 80%, not 100% (2026-11-29)
+
+- **Problem:** voraAnhHc10, 40.7 s: one leg out of the water up to the hip, scored 72%. A ready-made pose model puts the hip at the water point.
+- **Why:** Two things. (1) The score formula: the hip is hidden, so the thigh is taken as long as toes-to-knee. But toes-to-knee includes the pointed foot; the thigh is only about 2/3 of it (body proportions; 0.68 on this leg). So a leg out to the hip scores about 84%, never 100%. With Fadi's own clicks, none of the 64 knee-out test legs reaches 100% (max 97%). (2) The knee model's knee is about 35 px (10% of the leg) below the pose model's knee here: another 12 points.
+- **Fix:** The formula takes the thigh as 2/3 of toes-to-knee (`score.THIGH`, test `test_water_at_the_hip_is_full`; design doc updated). This leg: 72% -> 84% with our knee, 100% with the pose model's knee. Pass/fail unchanged (52 and 50 of 85 test frames).
+- **Cost:** the % is now more sensitive to where the knee and water points are (the thigh's 50 points span a shorter length): model vs Fadi's clicks, same formula, mean 3.4 -> 4.4 points upright, 4.9 -> 6.8 upside down. The knee placed low (2) is still open.
+
+### 48. Black lane lines on the pool floor outlined as legs (overhead camera) (2026-11-29)
+
+- **Problem:** In the Doha video, for about 10 frames (0.4 s) after the cut to the overhead camera, the outline model takes the black lane lines on the pool floor for legs (sure 0.25-0.52; the cut-off is 0.25). Her own legs, bent at the surface, are not found. The knee model gives the lines no knee, so they show as "no knee found: FAIL" and there is no false pass, but her legs are not judged.
+- **Why:** The outline model never saw an overhead shot or lane lines from above: Doha is a test pool, never trained on. Seen through rippling water, a lane line is long, narrow and wavy-edged like a leg. After 0.4 s its sureness drops under the cut-off.
+- **Fix:** Not yet. Needs overhead frames from training videos (not the test pools), with her legs outlined and the lines as "not a leg".
+
 ### 47. A shin with its knee under water gets a knee from the knee model (2026-11-29)
 
 - **Problem:** On shins sticking out with the knee under water, the knee model puts a knee mid-shin or at the water, sure enough to pass the leg (vora 82, thean 43, thean 162 in #46). On its check crops (never trained on), 15 of 35 such shins got a knee at the 0.5 cut-off.

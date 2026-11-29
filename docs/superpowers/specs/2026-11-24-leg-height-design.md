@@ -20,17 +20,19 @@ Per leg, per frame:
 
 - **Knee under water: FAIL**, also when the whole leg is under the water (Fadi, Nov 25).
 - **Knee out of the water:** the share of the whole leg (toes to hip) that is out of the water.
-  Toes-to-knee counts as half the leg, so: water at the knee = 50%, water halfway up the thigh =
-  75%, water at the hip (whole leg out) = 100%.
+  Water at the knee = 50%, water halfway up the thigh = 75%, water at the hip (whole leg out) = 100%.
 - **Swimmer on the deck** (standing or walking at the poolside): whole leg out = 100% (Fadi, Nov 28).
 
-How it is computed (the hip is usually hidden, so the thigh is taken as long as toes-to-knee):
+How it is computed (the hip is usually hidden, so the thigh is taken as 2/3 of toes-to-knee):
 
 ```
-out    = length along the leg from the toes to where it enters the water
-         (toes -> knee -> water, following the bend if the knee is bent)
-score  = out / (2 x toes-to-knee length), at most 100%
+thigh out = length along the leg from the knee to where it enters the water
+score     = 50% + 50% x thigh out / (2/3 x toes-to-knee length), at most 100%
 ```
+
+*Changed Nov 29 (problems #49):* the first version took the thigh as long as toes-to-knee. But
+toes-to-knee includes the pointed foot, so the thigh is only about 2/3 of it, and a leg out to the
+hip scored about 80%, never 100%.
 
 Lengths are in pixels, but the score is a ratio, so it doesn't depend on how far the camera is.
 
@@ -82,8 +84,8 @@ On the test labels:
 - score: average difference from the hand score, in percentage points;
 - each point (toes, knee, water): distance from the hand click, as % of the leg length.
 
-The "thigh as long as toes-to-knee" assumption is not tested by these labels (the hip is rarely
-visible); it is part of the definition. *(my call)*
+The thigh length (2/3 of toes-to-knee) is not tested by these labels (the hip is rarely visible);
+it comes from body proportions and was checked on a leg out to the hip (problems #49).
 
 ## Schedule
 

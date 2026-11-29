@@ -1,8 +1,9 @@
 """Rules from a leg's outline and knee to pass/fail and the share of the leg out of the water.
 
 Score (agreed Nov 24): knee under water = FAIL (also a leg not out of the water at all, Nov 25);
-knee out = the share of the leg, toes to hip, out of the water. The hip is usually hidden, so the thigh counts as long as toes-to-knee: water at the
-knee = 50%, halfway up the thigh = 75%, at the hip = 100%.
+knee out = the share of the leg, toes to hip, out of the water: water at the knee = 50%, halfway
+up the thigh = 75%, at the hip = 100%. The hip is usually hidden, so the thigh is taken as 2/3 of
+toes-to-knee (toes-to-knee includes the pointed foot; problems #49).
 """
 from dataclasses import dataclass
 
@@ -68,13 +69,19 @@ def knee_is_out(toes, knee, water, margin=0.05):
     return margin < pos < 1 - margin
 
 
+THIGH = 2 / 3  # thigh length as a share of toes-to-knee (the foot is pointed): body proportions, problems #49
+
+
 def height_score(toes, knee, water):
-    """Share of the leg out of the water (0.5 at the knee .. 1.0 at the hip); None if no shin length."""
+    """Share of the leg out of the water (0.5 at the knee .. 1.0 at the hip); None if no shin length.
+
+    The hip is hidden, so the thigh is taken as THIGH x toes-to-knee.
+    """
     t, k, w = (np.asarray(p, float) for p in (toes, knee, water))
     shin = np.linalg.norm(k - t)
     if shin < 1:
         return None
-    return float(min(1.0, (shin + np.linalg.norm(w - k)) / (2 * shin)))
+    return float(0.5 + 0.5 * min(1.0, np.linalg.norm(w - k) / (THIGH * shin)))
 
 
 def judge_leg(toes, water, knee, knee_conf, toes_cut=False):

@@ -315,3 +315,18 @@ knee point with the outline's water end, each off by about 5% of the leg.
 Also tried: a separate yes/no model "is the knee out" on the same crops (`yolo11s-cls`): 68% right
 on the check crops, below the knee model's 86%. Running the knee model at its training size
 (384 px, not 320): no closer knee (median 5.4% vs 4.9% of the leg box), so left at 320.
+
+## Score formula: a leg out to the hip now scores 100%, 2026-11-29
+
+The formula took the hidden thigh as long as toes-to-knee, but toes-to-knee includes the pointed
+foot: the thigh is only about 2/3 of it. A leg out to the hip scored about 80-85%, never 100%
+(with Fadi's own clicks, none of the 64 knee-out test legs reached 100%). Now the thigh is
+2/3 of toes-to-knee (problems #49). Pass/fail is unchanged (52 and 50 of 85 test frames).
+
+| Model % vs Fadi's clicks (same formula), knee out by both | Upright | Upside down |
+|---|---|---|
+| Thigh = toes-to-knee (before) | mean 3.4 points (34 legs) | 4.9 (28 legs) |
+| Thigh = 2/3 of toes-to-knee (**now**) | mean 4.4 points | 6.8 |
+
+The gap grows because the thigh's 50 points now span a shorter length, so the same knee or
+water error counts 1.5 times more.

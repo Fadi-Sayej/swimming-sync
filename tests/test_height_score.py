@@ -4,20 +4,27 @@ import pytest
 from swimsync.height.score import height_score, judge_leg, knee_is_out, leg_ends
 
 
+# toes to knee 90 px: the thigh is taken as 2/3 of it, 60 px (the pointed foot makes toes-to-knee
+# longer than the thigh, problems #49)
+
 def test_water_at_knee_is_half():
-    assert height_score((0, 0), (0, 100), (0, 100)) == pytest.approx(0.5)
+    assert height_score((0, 0), (0, 90), (0, 90)) == pytest.approx(0.5)
 
 
 def test_water_mid_thigh_is_three_quarters():
-    assert height_score((0, 0), (0, 100), (0, 150)) == pytest.approx(0.75)
+    assert height_score((0, 0), (0, 90), (0, 120)) == pytest.approx(0.75)
+
+
+def test_water_at_the_hip_is_full():
+    assert height_score((0, 0), (0, 90), (0, 150)) == pytest.approx(1.0)
 
 
 def test_whole_leg_out_is_capped_at_full():
-    assert height_score((0, 0), (0, 100), (0, 260)) == pytest.approx(1.0)
+    assert height_score((0, 0), (0, 90), (0, 260)) == pytest.approx(1.0)
 
 
 def test_bent_leg_measures_along_the_leg():
-    assert height_score((0, 0), (100, 0), (100, 50)) == pytest.approx(0.75)
+    assert height_score((0, 0), (90, 0), (90, 30)) == pytest.approx(0.75)
 
 
 def test_zero_shin_gives_no_score():
@@ -30,8 +37,8 @@ def test_knee_past_the_water_is_under():
 
 
 def test_knee_between_toes_and_water_is_out():
-    leg = judge_leg((0, 0), (0, 150), (0, 100), 0.9)
-    assert knee_is_out((0, 0), (0, 100), (0, 150))
+    leg = judge_leg((0, 0), (0, 120), (0, 90), 0.9)
+    assert knee_is_out((0, 0), (0, 90), (0, 120))
     assert leg.status == "pass" and leg.score == pytest.approx(0.75)
 
 
