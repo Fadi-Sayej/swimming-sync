@@ -348,3 +348,25 @@ average, when the point is within 1/4 of the leg of the outline's end (problems 
 Also looked at: the 19 knee-out test legs the model "misses". 4 are found but miss the test's
 match by a few pixels, 4 are outlines that stop short of the water, 11 are not found (legs against
 an advertising board 5, tangled or flat 3, far swimmer 2, deck 1).
+
+## Experiment: one whole-frame "leg pose" model instead of the outline model, 2026-11-29
+
+One YOLO11s-pose model on the whole frame: a box per leg with its toes, knee and water points (the
+17-slot layout of the knee models), trained on Fadi's clicks only (150 frames, 179 legs; each leg's
+box from its SAM outline; `kobj=8`, `flipud 0`, 100 epochs, `legpose_a`). The milestone 2 frames
+the outline model also learns from have no toes or water clicks, so they can't be used. Knee
+cut-off 0.5 (its best on its 42 check legs: 33 right).
+
+| 85 test frames | Now (outline + knee models) | Leg pose alone | Leg pose + `knees17h` on its boxes |
+|---|---|---|---|
+| Frames agreeing, upright | **54** (false passes 6) | 39 (26) | 42 (14) |
+| Knee-out legs found, upright | 64/82 | 68/83 | 68/83 |
+| Frames agreeing, upside down | **51** | 34 | 38 |
+| Legs found, upside down | 48/78 | 2/83 | 2/83 |
+
+It finds a few more legs upright, but: the same leg is often boxed 2-3 times (with outlines a
+repeat is dropped, `measure.drop_repeats`; nested boxes overlap too little for YOLO's own check),
+black stripes on the pool wall are taken for legs, its own knee is given to half the knee-under
+check legs (7 of 14), and upside down it finds almost no legs. The outline model stays. To give it
+a fair chance it would need the milestone 2 legs with toes and water points, a repeat check on
+boxes, and upside-down copies.
