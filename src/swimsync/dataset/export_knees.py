@@ -24,6 +24,12 @@ OUT17B = Path("data/raw/datasets/m3_knees17b")
 OUT17C = Path("data/raw/datasets/m3_knees17c")
 OUT17D = Path("data/raw/datasets/m3_knees17d")  # water in the wrist slots: never learned (problems #41)
 OUT17E = Path("data/raw/datasets/m3_knees17e")
+# "no leg here" crops also come from the older outline model, which often takes arms and bodies for legs;
+# the current one learned not to on these very frames, so alone it finds few (problems #44)
+NEG_SEG = "experiments/limbs/output/seg_b3/weights/best.pt"
+# frames with someone other than the swimmer standing on the deck: her legs are legs, so no "no leg
+# here" crops there (a swimmer standing on the deck is labeled a leg, problems #44)
+BYSTANDER_FRAMES = {"jDKQ8JIUKgY_0023.0s.jpg"}
 LEG_BOXES = ("left_leg", "right_leg")
 JOINTS17 = {"hip": (11, 12), "knee": (13, 14), "ankle": (15, 16), "water": (5, 6), "toes": (7, 8)}
 # COCO slots, both sides; "water" (where the leg enters the water) and "toes" use the shoulder and
@@ -141,6 +147,11 @@ def unmatched_boxes(boxes, used, overlap_max=0.5):
     return [b for b in boxes if b not in used and all(overlap(b, u) <= overlap_max for u in used)]
 
 
+def merge_boxes(first, second):
+    """`first` plus the boxes of `second` that don't repeat one of them (mostly overlapping)."""
+    return list(first) + unmatched_boxes(second, list(first))
+
+
 def add_height_crops(splits, img_dir, out, find_boxes, no_leg=False, water=False):
     """Add one 17-point-layout crop per usable "M3 leg height" leg to the dataset in `out`.
 
@@ -179,7 +190,7 @@ def add_height_crops(splits, img_dir, out, find_boxes, no_leg=False, water=False
                 (out / "labels" / split / f"{stem}.txt").write_text(leg_line17(joints, box, crop))
                 n_legs += 1
                 n_knees += knee is not None
-            if no_leg and negatives_allowed(result):
+            if no_leg and negatives_allowed(result) and name not in BYSTANDER_FRAMES:
                 for j, box in enumerate(unmatched_boxes(boxes, used), 1):
                     crop = leg_crop(box, w, h)
                     stem = f"{Path(name).stem}_noleg{j}"
@@ -248,10 +259,13 @@ def export_with_height(api, splits, no_leg=False, water=False):
         print(f"{out.name} {split} (M2 keypoints): {legs} leg crops, {knees} with a knee")
     lab, _ = labeled_frames(api, TRAIN_TITLE)
     train, val = split_train_val(list(lab))
-    dev, seg = pick_device(), YOLO(SEG)
+    dev, seg, neg_seg = pick_device(), YOLO(SEG), YOLO(NEG_SEG)
+
+    def find_boxes(img):
+        return merge_boxes([b for b, _ in leg_outlines(img, seg, dev)], [b for b, _ in leg_outlines(img, neg_seg, dev)])
+
     counts = add_height_crops({"train": {n: lab[n] for n in train}, "val": {n: lab[n] for n in val}},
-                              ROOT / "images" / "height_train", out,
-                              lambda img: [b for b, _ in leg_outlines(img, seg, dev)], no_leg, water)
+                              ROOT / "images" / "height_train", out, find_boxes, no_leg, water)
     for split, (legs, knees, none) in counts.items():
         print(f"{out.name} {split} (M3 leg height): {legs} leg crops, {knees} with a knee, {none} with no leg")
     print(f"Saved to {out}")

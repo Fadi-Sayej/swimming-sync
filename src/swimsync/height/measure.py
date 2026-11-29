@@ -131,14 +131,14 @@ class OurKnees:
     """Knees from our knee model, one crop per leg box (plan Task 8). knees17c: the M2 knee crops +
     Fadi's "M3 leg height - train" legs + "no leg here" crops (arms, bodies); experiments/height/results.md.
 
-    The toes / water points come from a second model (`ends_weights`, knees17e: the same crops + Fadi's
+    The toes / water points come from a second model (`ends_weights`, knees17g: the same crops + Fadi's
     toes and water clicks). Training those points with the knee made the knee worse (problems #41, #43),
     and pass/fail needs only the knee. ends_weights=None: the knee model gives every point.
     weights / ends_weights: a weights path, or a loaded model.
     """
 
     def __init__(self, weights="experiments/limbs/output/knees17c/weights/best.pt", device=None, conf_min=0.5,
-                 hint_conf=0.3, ends_weights="experiments/limbs/output/knees17e/weights/best.pt"):
+                 hint_conf=0.3, ends_weights="experiments/limbs/output/knees17g/weights/best.pt"):
         from ultralytics import YOLO
 
         def load(w):

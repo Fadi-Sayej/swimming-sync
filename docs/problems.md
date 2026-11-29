@@ -153,6 +153,32 @@ Video: Worlds 2025 Singapore solo, underwater side camera that pans sideways (`d
 
 ## Still open
 
+### 46. Retrained outline model finds more legs but passes more non-legs (2026-11-29)
+
+- **Problem:** Trained again with the 68 phone frames, the outline model finds more legs (upright 64 -> 68 of 83, upside down 49 -> 56; with upside-down copies 67), but fewer test frames agree: 53 -> 47 upright (`seg_m4`), 45 with upside-down copies (`seg_m4f`). False-pass frames 8 -> 14 and 20.
+- **Why (each changed frame looked at):** it outlines non-legs and the knee model passes them: arms, a hip, a foot split off as a 3rd leg, and with upside-down copies also a black stripe on the pool wall, a leg seen under the water and small specks (9 frames where both knees are under). It also now finds shins out with the knee under, where the knee model puts a knee mid-shin (3 frames). 4 more are knees just above the water that flip with a few pixels of box. Not a lack of "no leg" frames: 232 of 527 training frames have none.
+- **Fix:** Not adopted: `seg_m3` stays the default. Without upside-down copies the change (6 fixed, 10 broken) is about as big as two trainings differ.
+- **Still to do:** the knee model must give no knee on a shin with its knee under (#40); then the extra legs found stop being false passes.
+
+### 45. Sharply bent legs: the knee-out rule says FAIL with the knee clearly out (2026-11-29)
+
+- **Problem:** On 2 of Fadi's training legs (tasks 2896, 2923: knee bent, shin folded back toward the water) the knee is clearly above the water, but the rule puts it at 1.03 and 1.09 of the way from the toes to the water: a FAIL even with perfect points.
+- **Why:** `knee_is_out` measures the knee along the straight toes -> water line. When the shin folds back, the toes end up beside the water point and the knee falls past the line's end.
+- **Fix:** Not changed yet (rare). Needs a rule that asks whether the knee is above the water, not where it falls along the toes -> water line.
+
+### 44. Pre-filled toes / water left swapped on swimmers going in from the deck (2026-11-29)
+
+- **Problem:** Checking the training labels before retraining, 4 legs are wrong. On 3 the toes point is on the hip and the water point on the foot: 3091 (standing on the deck), 3076 (diving off the block), 3061 (going in from the deck edge). On 3004 (diving in), the knee point is on the hip and the water point mid-thigh, answered "knee out". Training on these would teach the model to put the water end on a standing swimmer's feet.
+- **Why:** These tasks were pre-filled by the model before #43, when the water was "the lower end of the leg"; on a standing or diving swimmer that is the foot. The swapped points were kept as the model put them.
+- **How found:** All 246 labeled frames checked:
+  - every leg with its feet down looked at (17; 13 of them in the new phone batch);
+  - the knee checked against the answer (out / under);
+  - a ready-made pose model's hip / ankle compared with the water / toes clicks. It caught all 3 swaps; its other 2 flags were upside-down legs in the pool, labeled right.
+- **Fix:** Fadi corrected the 4 legs in Label Studio (checked again: all right). 3034 leg 1 ("knee out" with no knee point, so unused) is now "knee under water".
+- **Also found while rebuilding the training sets:**
+  - The "no leg here" crops dropped from 47 to 11. They come from the outline model's false legs, and `seg_m3` learned not to take arms for legs on these very frames. They now come from both `seg_m3` and the older `seg_b3` (`export_knees.merge_boxes`, 1 test): 60 crops, all looked at.
+  - One of the 60 was a girl standing on the deck beside the pool (not the swimmer). Her legs would teach "a standing leg is no leg", against the deck frames. That frame gives no "no leg here" crops (`BYSTANDER_FRAMES`, 1 test).
+
 ### 43. Upside down, the knee model's toes point goes to the wrong end (2026-11-28)
 
 - **Problem:** `knees17e` learned the water point (off by 7% of the leg upright, 6% upside down), but its toes point works only upright (5% off). Upside down it lands at the upper end, next to the water point (94% of the leg off). Its knee is also worse than `knees17c`'s upright: 48 of 85 test frames agree, against 53, and it wrongly passes a leg on 17 frames, against 8.

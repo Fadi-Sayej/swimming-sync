@@ -129,3 +129,30 @@ def test_height_crops_can_carry_the_toes_and_water_clicks(tmp_path):
     assert kp[9 * 3 + 2] == kp[10 * 3 + 2] == 0                 # wrist slots unused
     assert toes == kp[8 * 3:8 * 3 + 3] and toes[2] == 2.0       # toes: both elbow slots, visible
     assert toes[1] < knee[1] < water[1]                         # toes up, water down in this crop
+
+
+from swimsync.dataset.export_knees import merge_boxes  # noqa: E402
+
+
+def test_merge_boxes_adds_the_second_models_boxes_that_are_not_repeats():
+    # "no leg here" crops come from two outline models: the new one finds few arms (problems #44)
+    new = [(0, 0, 10, 40)]
+    old = [(1, 1, 10, 40), (50, 0, 60, 30)]     # the same leg again, and an arm only the old model finds
+    assert merge_boxes(new, old) == [(0, 0, 10, 40), (50, 0, 60, 30)]
+
+
+def test_no_leg_crops_skip_frames_with_a_bystanders_legs(tmp_path, monkeypatch):
+    # a girl standing on the deck (not the swimmer): her legs are legs, not "no leg here" (problems #44)
+    import cv2
+    import numpy as np
+
+    from swimsync.dataset import export_knees
+
+    monkeypatch.setattr(export_knees, "BYSTANDER_FRAMES", {"v_00001.0s.jpg"})
+    cv2.imwrite(str(tmp_path / "v_00001.0s.jpg"), np.zeros((500, 1000, 3), np.uint8))
+    for d in ("images/train", "labels/train"):
+        (tmp_path / "out" / d).mkdir(parents=True)
+    r = [_ans("leg1", "not out of the water"), _ans("leg2", "not out of the water")]
+    counts = export_knees.add_height_crops({"train": {"v_00001.0s.jpg": r}}, tmp_path, tmp_path / "out",
+                                           lambda img: [(600, 100, 700, 300)], no_leg=True)
+    assert counts["train"] == (0, 0, 0)

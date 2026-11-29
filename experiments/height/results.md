@@ -229,3 +229,50 @@ Upside down the knee is now about as close as upright (within 10% of the leg: ph
 93%, new pools 68%). What still costs upside down is the outline model: on new pools it finds 23 of
 45 legs (36 upright). It was trained without upside-down copies (`flipud 0`); the next retrain
 (with the phone frames) tries `flipud 0.5`.
+
+## Retrained with the phone frames, 2026-11-29
+
+Fadi labeled 68 of the 80 phone/handheld training frames (12 too blurry, left out). Before
+training, every labeled training leg was checked (problems #44): 4 legs from the model's
+pre-fill had the toes and water swapped on swimmers standing or diving in from the deck, and
+Fadi fixed them. Training sets now: outline frames 138 -> 206; knee crops from Fadi's legs 286;
+"no leg here" crops 60 (from `seg_m3` and the older `seg_b3`; a bystander's legs left out).
+
+Knee models, same recipe as before (60 epochs, flips up/down and left/right), on the 85 test frames
+with outline model `seg_m3`:
+
+| Knee / toes-water models | Upright | Upside down |
+|---|---|---|
+| `knees17c` + `knees17e` (before) | 53/85 (false passes 8) | 48/85 |
+| `knees17f` + `knees17g` (both retrained) | 50/85 (false passes 12) | 47/85 |
+| `knees17c` + `knees17g` (**now the default**) | **53/85** (false passes 8) | **49/85** |
+
+The retrained knee model (`knees17f`) changes only 5 frames (1 fixed, 4 broken, all at the
+boundary: knee right at the water, or a knee given to a leg under it). That is as much as two
+trainings differ, so the extra labels didn't move it; `knees17c` stays. The retrained toes/water
+model (`knees17g`) is at least as good and is the only one trained on swimmers standing on the deck.
+
+Outline model, same recipe as `seg_m3` (100 epochs, 960 px), now with the 68 phone frames
+(206 frames with legs; 232 of 527 training frames have no leg). Knees: the defaults above
+(`knees17c` + `knees17g`).
+
+| Outline model | Upright | Upside down | Legs found (upright / upside down) |
+|---|---|---|---|
+| `seg_m3` (before, **stays the default**) | **53/85** (false passes 8) | **49/85** | 64/82, 49/78 |
+| `seg_m4` (+ phone frames) | 47/85 (false passes 14) | 51/85 | 68/83, 56/83 |
+| `seg_m4f` (+ phone frames, upside-down copies `flipud 0.5`) | 45/85 (false passes 20) | 42/85 | 69/83, 67/83 |
+
+Both new models find more legs, most of all upside down (`seg_m4f`: 67 of 83 against 49), but
+they also take more things that aren't legs for legs, and those get passed. Frame by frame against
+`seg_m3` (each changed frame looked at):
+
+- `seg_m4`: 6 frames fixed, 10 broken. Broken: an arm, a hip, a foot split off as a 3rd leg (3);
+  a shin out with the knee under, now found, gets a knee mid-shin from the knee model (3); a
+  knee just above the water judged under because the leg box moved a few pixels (4).
+- `seg_m4f`: 6 fixed, 14 broken; 9 of the 14 are frames with both knees under where it outlines
+  something else and passes it: a black stripe on the pool wall, arms, a leg seen under the
+  water, small specks.
+
+The upside-down copies teach "a leg-shaped thing pointing any way is a leg", so it accepts more
+non-legs. Without them the changes are about as many as two trainings differ (16 of 85 frames
+flip). `seg_m3` stays.

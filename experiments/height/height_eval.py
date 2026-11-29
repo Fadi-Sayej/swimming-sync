@@ -7,7 +7,7 @@ status from the label, and when "knee out" the score from the clicks with the sa
 --flip turns every frame (and the hand points) upside down: the legs then point down like a swimmer
 standing on the deck, so the results show whether the measurement still finds which end is the toes.
 
-Usage: python experiments/height/height_eval.py [--knees pose|ours] [--weights PATH] [--seg PATH] [--flip]
+Usage: python experiments/height/height_eval.py [--knees pose|ours] [--weights PATH] [--ends PATH] [--seg PATH] [--flip]
        (Label Studio running)
 """
 import argparse
@@ -49,10 +49,11 @@ def flip_points(hand, h):
             for i, leg in hand.items()}
 
 
-def knee_finder(kind, dev, weights=None):
+def knee_finder(kind, dev, weights=None, ends=None):
     if kind == "ours":
         from swimsync.height.measure import OurKnees
-        return OurKnees(weights, device=dev) if weights else OurKnees(device=dev)
+        kw = {"device": dev, **({"weights": weights} if weights else {}), **({"ends_weights": ends} if ends else {})}
+        return OurKnees(**kw)
     return PoseKnees(device=dev)
 
 
@@ -68,6 +69,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--knees", choices=("pose", "ours"), default="pose")
     p.add_argument("--weights", help="our knee model's weights (default: OurKnees' own)")
+    p.add_argument("--ends", help="our toes / water model's weights (default: OurKnees' own)")
     p.add_argument("--seg", default=SEG, help="outline model weights (default: measure.SEG)")
     p.add_argument("--flip", action="store_true", help="turn frames and hand points upside down")
     a = p.parse_args()
@@ -75,7 +77,7 @@ def main():
     api = _api()
     assert TITLE in project_titles(api), f"no project '{TITLE}'"
     lab, n_tasks = labeled_frames(api, TITLE)
-    seg, knees, pool = YOLO(a.seg), knee_finder(a.knees, dev, a.weights), PoolShotClassifier()
+    seg, knees, pool = YOLO(a.seg), knee_finder(a.knees, dev, a.weights, a.ends), PoolShotClassifier()
     n = defaultdict(Counter)
     diffs, point_err = defaultdict(list), defaultdict(lambda: defaultdict(list))
     for name, result in sorted(lab.items()):
@@ -142,7 +144,8 @@ def main():
                 hs = height_score(leg["toes"], leg["knee"], leg["water"])
                 if hs is not None:
                     diffs[g].append(abs(best.score - hs) * 100)
-    print(f"'{TITLE}': {len(lab)} of {n_tasks} frames labeled; knees from: {a.knees}; outlines: {a.seg}"
+    print(f"'{TITLE}': {len(lab)} of {n_tasks} frames labeled; knees from: {a.knees} {a.weights or ''}"
+          f"{' ends ' + a.ends if a.ends else ''}; outlines: {a.seg}"
           + ("; frames upside down" if a.flip else ""))
     for g, c in n.items():
         print(f"\n{g}: {c['frames']} frames ({c['not a pool shot']} not a pool shot by CLIP, judged too; "
