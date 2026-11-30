@@ -79,10 +79,14 @@ video shows how sure the knee detection is.
 
 ## How we know it works
 
-On the test labels:
-- knee out / under: % right;
-- score: average difference from the hand score, in percentage points;
-- each point (toes, knee, water): distance from the hand click, as % of the leg length.
+Set by Assaf (email, Nov 30): compare with Fadi's labels on frames the model never saw, and report
+**pass/fail agreement per leg** and the **mean error of the % when the knee is out**. First target:
+**about 90% agreement**. On the test labels:
+- per leg: pass/fail agrees with the hand label (`swimsync.height.agreement`; a leg the model
+  doesn't see is a FAIL; a leg it passes that isn't hers counts as one more leg, judged wrong);
+- score: average difference from the hand score, in percentage points, when both say knee out;
+- each point (toes, knee, water): distance from the hand click, as % of the leg length;
+- per frame (every leg right): kept as a second, stricter number.
 
 The thigh length (2/3 of toes-to-knee) is not tested by these labels (the hip is rarely visible);
 it comes from body proportions and was checked on a leg out to the hip (problems #49).
@@ -102,10 +106,11 @@ it comes from body proportions and was checked on a leg out to the hip (problems
 - In the video, besides the per-frame score, a summary per clip: share of frames that pass and the
   average score.
 
-## Open (Fadi asks Assaf if needed)
+## Legs pressed together
 
-- Legs pressed together, when the outline model draws one outline around both: not decided. If a
-  decision is needed, Fadi asks Assaf; until then, report how often it happens.
+Decided by Assaf (email, Nov 30, 22:00; replaces "count them as one leg" from the same day): frames
+where the legs are pressed together (hand label: leg 2 "pressed to leg 1") are **not scored for
+now**. They are counted and reported on their own, so we know how big the problem is.
 
 ## Left to the builder
 

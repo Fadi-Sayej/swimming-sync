@@ -370,3 +370,70 @@ black stripes on the pool wall are taken for legs, its own knee is given to half
 check legs (7 of 14), and upside down it finds almost no legs. The outline model stays. To give it
 a fair chance it would need the milestone 2 legs with toes and water points, a repeat check on
 boxes, and upside-down copies.
+
+## Assaf's measure: pass/fail agreement per leg, pressed frames not scored, 2026-12-01
+
+Assaf (email, Nov 30, 22:00): report **pass/fail agreement per leg** with the hand labels on frames
+the model never saw, and the **mean error of the % when the knee is out**; a first target of
+**about 90%** agreement. Frames with the legs pressed together are **not scored for now**: counted
+and reported on their own. (`height_eval.py` now reports this first; per-frame agreement second.)
+
+**Pressed together:** 12 of 85 test frames (14%: phone 3 of 24, Budapest 2 of 17, new pools 7 of
+44), 39 of 246 training frames (16%). If they were scored as one leg, the model would be right on
+5 of the 12.
+
+**How a leg is judged** (`swimsync.height.agreement`): each of her knee-out legs is matched to one
+model leg, by its toes (water point when the toes are off the picture) within 1/4 of the leg, or
+else to an outline lying on it (covering at least 2 of her clicks). Her knee-under legs have no
+clicks: they are paired with the model's other legs by count. A leg the model doesn't see is a
+FAIL (whole leg under). A leg the model passes that isn't hers (an arm, the same leg twice) counts
+as one more leg, judged wrong.
+
+| 73 test frames (pressed left out) | Upright | Upside down |
+|---|---|---|
+| **Per leg: pass/fail agrees** | **115 of 147 (78%)** | 104 of 148 (70%) |
+| Per frame: every leg right | 50 of 73 (68%) | 46 of 73 (63%) |
+| % off when both say knee out | 4.8 points (30 legs) | 8.5 points (25 legs) |
+| Phone videos / Budapest / new pools, per leg | 79% / 71% / 81% | |
+
+The first version of the matching gave 110 of 150 (73%). It had two flaws: one model leg could be
+matched to both of her legs, and close-ups with the toes off the picture were matched within 1/4 of
+2 x knee-to-water (tiny when the knee is near the water), so a leg found and passed counted as
+"not found" and as "a leg that isn't hers" (problems #51).
+
+**The 32 wrong legs, upright:**
+
+| Why | Legs | Fix |
+|---|---|---|
+| Knee-out leg with no outline on it | 11 | training frames of the kinds missed (ad boards, tangled / flat legs, far swimmers) |
+| Outline covers only one of her clicks | 4 | same |
+| Two legs in one outline | 2 | same |
+| Found, but no knee found | 7 | knee model |
+| Found, knee placed below the water | 2 | knee model |
+| Knee-under leg passed | 5 | knee model / arms |
+| A leg that isn't hers passed | 1 | arms as their own class |
+
+**Cut-offs don't close the gap** (outline model cut-off x knee cut-off, per leg, upright; the models
+run once and every cut-off is replayed):
+
+| Outline cut-off | knee 0.4 | knee 0.6 (now) | knee 0.7 |
+|---|---|---|---|
+| 0.10 | 114/149 | 114/148 | 110/148 |
+| 0.25 (now) | 115/148 | **115/147** | 111/147 |
+| 0.35 | 116/148 | 116/147 | 112/147 |
+| 0.25, pictures at 1280 px | 109/147 | 108/147 | 103/147 |
+
+Upside down the best is 109/149 (cut-offs 0.10 / 0.4) vs 104/148 now. Defaults unchanged.
+
+**The retrained outline models, again** (problems #46), now per leg, cut-offs 0.25 / 0.6:
+
+| Outline model | Upright | Upside down | Not found / found but judged under, upright |
+|---|---|---|---|
+| `seg_m3` (now) | **115/147 (78%)** | 104/148 (70%) | 17 / 9 |
+| `seg_m4` (+ phone frames) | 109/149 (73%) | 110/150 (73%) | 10 / 16 |
+| `seg_m4f` (+ upside-down copies) | 113/151 (75%) | 110/150 (73%) | 12 / 12 |
+
+They find 5-7 more legs, but on most of them the knee model finds no knee, and they pass more legs
+that aren't hers. `seg_m3` stays. Reaching 90% needs the outline and knee models better together:
+more training legs of the kinds missed, and bigger models trained on the college GPU (the medium
+outline model only fits 3 images per step on the Mac, Nov 12).

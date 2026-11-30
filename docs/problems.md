@@ -153,6 +153,14 @@ Video: Worlds 2025 Singapore solo, underwater side camera that pans sideways (`d
 
 ## Still open
 
+### 51. Assaf's measure: pass/fail per leg agrees on 78%, the target is about 90% (2026-12-01)
+
+- **Problem:** Assaf (email, Nov 30) set how success is measured: pass/fail agreement **per leg** with Fadi's test labels, and the mean error of the % when the knee is out; a first target of about 90%. Frames with the legs pressed together are not scored for now, only counted. Per leg the model agrees on 115 of 147 legs (78%) upright, 104 of 148 (70%) upside down; the % is 4.8 points off on average (30 legs). Pressed frames: 12 of 85 test frames (14%), 39 of 246 training frames (16%).
+- **Two flaws in the test's leg matching, fixed first** (`swimsync.height.agreement`, 12 tests): (1) one model leg could be matched to both of her legs; now one model leg per hand leg. (2) A close-up with the toes off the picture was matched on 1/4 of 2 x knee-to-water, tiny when the knee is near the water, so a leg the model found and passed counted as "not found" plus "a leg that isn't hers passed" (the 4 "found but miss the test's match" of #50). Now an outline lying on her leg (covering at least 2 of her clicks) is that leg's answer. 110 of 150 (73%) -> 115 of 147 (78%).
+- **Why the 32 wrong legs are wrong:** knee-out leg not found 17 (no outline on it 11, the outline covers only one of her clicks 4, two legs in one outline 2); found but no knee 7, knee below the water 2; a knee-under leg passed 5; a leg that isn't hers passed 1.
+- **Not the cut-offs:** every outline cut-off (0.1-0.35) x knee cut-off (0.3-0.7) gives 110-116 of 147 upright; the outline model on bigger pictures (1280 px) is worse (at most 111). Defaults unchanged.
+- **Still to do:** find more legs (training frames of the kinds it misses: ad boards, tangled and flat legs, far swimmers) and fewer wrong knees; legs upside down (28 not found).
+
 ### 50. About 1 in 5 knee-out test legs "not found"; the water end is off by about 6% of the leg (2026-11-29)
 
 - **Problem:** Of the 82 test legs Fadi marked "knee out", the test finds 64. Each missed leg counts as a FAIL.
